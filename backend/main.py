@@ -35,6 +35,12 @@ from sqlalchemy.orm import Session, declarative_base, relationship, sessionmaker
 # Configuration (environment-driven, never hardcoded)
 # ---------------------------------------------------------------------------
 DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://localhost/melo")
+# requirements.txt installs psycopg 3, so select that dialect explicitly
+# (a bare postgresql:// URL makes SQLAlchemy import psycopg2).
+if DATABASE_URL.startswith("postgres://"):
+    DATABASE_URL = "postgresql://" + DATABASE_URL[len("postgres://"):]
+if DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len("postgresql://"):]
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 ADMIN_TELEGRAM_IDS = {
     int(x.strip())
