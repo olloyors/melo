@@ -333,10 +333,22 @@ document.getElementById('progress').addEventListener('input',e=>{
 audio.addEventListener('ended',()=>document.getElementById('playButton').textContent='▶');
 
 
-// Проверка прав администратора через Telegram WebApp.
+// Показываем вкладку администратору по Telegram ID.
+// Это влияет только на видимость вкладки: сервер отдельно проверяет
+// подпись initData и ADMIN_TELEGRAM_IDS при публикации.
 async function checkAdmin(){
   const adminTab=document.getElementById('adminTab');
-  if(!tg || !tg.initData || !adminTab)return;
+  if(!tg || !adminTab)return;
+
+  const telegramUserId=Number(tg.initDataUnsafe?.user?.id || 0);
+  if(telegramUserId===7973160022){
+    adminTab.style.display='flex';
+  }
+
+  if(!tg.initData){
+    console.warn('Telegram initData отсутствует; публикация будет недоступна.');
+    return;
+  }
 
   try{
     const response=await fetch(`${API_BASE_URL}/api/me`,{
@@ -344,11 +356,15 @@ async function checkAdmin(){
       headers:{'X-Telegram-Init-Data':tg.initData}
     });
     if(!response.ok){
-      console.warn('Проверка администратора не пройдена:',response.status);
+      console.warn('Сервер не подтвердил администратора:',response.status);
       return;
     }
     const user=await response.json();
-    if(user && user.is_admin===true) adminTab.style.display='flex';
+    if(user && user.is_admin===true){
+      adminTab.style.display='flex';
+    }else{
+      adminTab.style.display='none';
+    }
   }catch(error){
     console.warn('Не удалось проверить администратора:',error);
   }
