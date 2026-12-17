@@ -339,7 +339,49 @@ def search_jamendo(q: str, limit: int = 20) -> dict:
     return {"results": results, "count": len(results)}
 
 
+# ---------------------------------------------------------------------------
+# iTunes Search API proxy
+# ---------------------------------------------------------------------------
 
+@app.get("/api/music/itunes/search")
+def search_itunes(q: str, limit: int = 20) -> dict:
+    query = q.strip()
+
+    if len(query) < 2:
+        raise HTTPException(
+            status_code=400,
+            detail="Search query must contain at least 2 characters",
+        )
+
+    params = urllib.parse.urlencode({
+        "term": query,
+        "media": "music",
+        "entity": "song",
+        "limit": max(1, min(limit, 50)),
+        "country": "us",
+    })
+
+    request = urllib.request.Request(
+        "https://itunes.apple.com/search?" + params,
+        headers={
+            "User-Agent": "MeloMusic/1.0",
+            "Accept": "application/json",
+        },
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Could not reach Apple iTunes Search API",
+        ) from exc
+
+    return {
+        "resultCount": int(payload.get("resultCount", 0)),
+        "results": payload.get("results", []),
+    }
 
 # ---------------------------------------------------------------------------
 # Favorites (authenticated)
