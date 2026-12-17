@@ -261,7 +261,7 @@ function render(){
  document.getElementById('allTracks').innerHTML=filtered.length?filtered.map(trackRow).join(''):'<div class="empty">Музыка пока не найдена.<br>Добавь свои аудиофайлы в библиотеку.</div>';
  document.getElementById('onlineTracks').innerHTML=jamendoTracks.length?'<h2>Онлайн-каталог Jamendo</h2>'+jamendoTracks.map(trackRow).join(''):'';
  document.getElementById('libraryTracks').innerHTML=tracks.length?tracks.map(trackRow).join(''):'<div class="empty">Здесь пока пусто.<br>Добавь первый трек.</div>';
- const favTracks=available.filter(t=>favorites.includes(t.id));
+ const favTracks=allAvailableTracks().filter(t=>favorites.includes(t.id));
  const favHTML=favTracks.length?favTracks.map(trackRow).join(''):'<div class="empty">Добавь треки в избранное нажатием на ♥</div>';
  document.getElementById('favorites').innerHTML=favHTML;
  document.getElementById('favoritePageTracks').innerHTML=favHTML;
