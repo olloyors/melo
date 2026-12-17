@@ -42,6 +42,7 @@ if DATABASE_URL.startswith("postgres://"):
 if DATABASE_URL.startswith("postgresql://"):
     DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len("postgresql://"):]
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+JAMENDO_CLIENT_ID = os.environ.get("JAMENDO_CLIENT_ID", "")
 ADMIN_TELEGRAM_IDS = {
     int(x.strip())
     for x in os.environ.get("ADMIN_TELEGRAM_IDS", "7973160022").split(",")
@@ -264,6 +265,78 @@ def list_tracks(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
         .limit(min(limit, 500))
         .all()
     )
+
+
+# ---------------------------------------------------------------------------
+# Jamendo: public music search
+# ---------------------------------------------------------------------------
+
+
+@app.get("/api/music/search")
+def search_jamendo(q: str, limit: int = 20) -> dict:
+    """Search Jamendo tracks and return playable stream URLs with attribution."""
+    query = q.strip()
+    if len(query) < 2:
+        raise HTTPException(
+            status_code=400,
+            detail="Search query must contain at least 2 characters",
+        )
+    if not JAMENDO_CLIENT_ID:
+        raise HTTPException(
+            status_code=503,
+            detail="Jamendo is not configured on the server",
+        )
+
+    params = urllib.parse.urlencode({
+        "client_id": JAMENDO_CLIENT_ID,
+        "format": "json",
+        "search": query,
+        "limit": max(1, min(limit, 30)),
+        "audioformat": "mp32",
+        "include": "licenses",
+        "type": "single albumtrack",
+    })
+    request = urllib.request.Request(
+        "https://api.jamendo.com/v3.0/tracks/?" + params,
+        headers={"User-Agent": "MeloMusic/1.0"},
+    )
+
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Could not reach Jamendo music service",
+        ) from exc
+
+    if payload.get("headers", {}).get("status") != "success":
+        raise HTTPException(
+            status_code=502,
+            detail="Jamendo API returned an unsuccessful response",
+        )
+
+    results = []
+    for item in payload.get("results", []):
+        audio_url = item.get("audio")
+        if not audio_url:
+            continue
+        results.append({
+            "id": "jamendo-" + str(item.get("id", "")),
+            "source": "Jamendo",
+            "title": item.get("name") or "Unknown track",
+            "artist": item.get("artist_name") or "Unknown artist",
+            "album": item.get("album_name") or None,
+            "audio_url": audio_url,
+            "cover_url": item.get("image") or item.get("album_image") or None,
+            "duration": item.get("duration"),
+            "license_url": item.get("license_ccurl") or None,
+            "share_url": item.get("shareurl") or item.get("shorturl") or None,
+        })
+
+    return {"results": results, "count": len(results)}
+
+
 
 
 # ---------------------------------------------------------------------------
