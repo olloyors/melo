@@ -60,7 +60,9 @@ footer{text-align:center;color:#66736a;font-size:11px;padding:25px}
 <section id="home" class="page active">
  <h1>Твоя музыка.</h1>
  <div class="sub">Твой мир. Твой Melo.</div>
- <input class="search" id="search" placeholder="⌕  Найти трек или исполнителя">
+ <input class="search" id="search" placeholder="⌕  Найти трек или исполнителя" autocomplete="off">
+ <div id="onlineSearchStatus" class="sub" aria-live="polite"></div>
+ <div id="onlineTracks"></div>
  <div class="banner">
   <small>ТВОЯ МУЗЫКА — ТВОИ ПРАВИЛА</small>
   <h2>Слушай своё.</h2>
@@ -157,6 +159,9 @@ const DB='melo_audio_db';
 let db;
 let tracks=[];
 let remoteTracks=[];
+let jamendoTracks=[];
+let searchTimer=null;
+let searchRequest=0;
 let currentId=null;
 let currentObjectUrl=null;
 const API_BASE_URL='https://melo-production-ec80d3c0.up.railway.app';
@@ -194,7 +199,7 @@ async function loadRemoteTracks(){
 }
 
 function allAvailableTracks(){
- return [...remoteTracks,...tracks];
+ return [...jamendoTracks,...remoteTracks,...tracks];
 }
  function saveTrack(track){
  const tx=db.transaction('tracks','readwrite');
@@ -234,8 +239,9 @@ function toggleFavorite(id){
 }
 
 function trackRow(t){
+ const cover=t.cover_url ? `<img src="${escapeHTML(t.cover_url)}" alt="" style="width:49px;height:49px;object-fit:cover;border-radius:10px">` : '<div class="mini-cover">♪</div>';
  return `<div class="track-row">
- <div class="mini-cover">♪</div>
+ ${cover}
  <div class="track-info"><div class="track-title">${escapeHTML(t.title)}</div><div class="artist">${escapeHTML(t.artist)}</div></div>
  <div class="track-actions">
  <button class="icon-btn heart ${favorites.includes(t.id)?'active':''}" onclick="toggleFavorite('${t.id}')">♥</button>
@@ -250,9 +256,10 @@ function escapeHTML(s){
 
 function render(){
  const query=(document.getElementById('search').value||'').toLowerCase();
- const available=allAvailableTracks();
+ const available=[...remoteTracks,...tracks];
  const filtered=available.filter(t=>(t.title+' '+t.artist).toLowerCase().includes(query));
  document.getElementById('allTracks').innerHTML=filtered.length?filtered.map(trackRow).join(''):'<div class="empty">Музыка пока не найдена.<br>Добавь свои аудиофайлы в библиотеку.</div>';
+ document.getElementById('onlineTracks').innerHTML=jamendoTracks.length?'<h2>Онлайн-каталог Jamendo</h2>'+jamendoTracks.map(trackRow).join(''):'';
  document.getElementById('libraryTracks').innerHTML=tracks.length?tracks.map(trackRow).join(''):'<div class="empty">Здесь пока пусто.<br>Добавь первый трек.</div>';
  const favTracks=available.filter(t=>favorites.includes(t.id));
  const favHTML=favTracks.length?favTracks.map(trackRow).join(''):'<div class="empty">Добавь треки в избранное нажатием на ♥</div>';
@@ -264,7 +271,30 @@ function render(){
  <div class="artist">${escapeHTML(t.artist)}</div></div>`).join('')||'<div class="empty">Загрузи свою первую музыку.</div>';
 }
 
-document.getElementById('search').addEventListener('input',render);
+async function searchJamendo(query){
+ const status=document.getElementById('onlineSearchStatus');
+ const box=document.getElementById('onlineTracks');
+ if(query.trim().length<2){jamendoTracks=[];status.textContent='';box.innerHTML='';return;}
+ const requestId=++searchRequest;
+ status.textContent='Ищу музыку в Jamendo…';
+ try{
+  const response=await fetch(`${API_BASE_URL}/api/music/search?q=${encodeURIComponent(query.trim())}&limit=20`);
+  if(!response.ok)throw new Error(`HTTP ${response.status}`);
+  const data=await response.json();
+  if(requestId!==searchRequest)return;
+  jamendoTracks=Array.isArray(data.results)?data.results:[];
+  status.textContent=jamendoTracks.length?`Найдено онлайн: ${jamendoTracks.length}`:'В Jamendo ничего не найдено.';
+  render();
+ }catch(error){
+  if(requestId!==searchRequest)return;
+  jamendoTracks=[];status.textContent='Не удалось выполнить онлайн-поиск. Попробуй ещё раз.';
+  console.warn('Jamendo search failed:',error);render();
+ }
+}
+document.getElementById('search').addEventListener('input',e=>{
+ render();clearTimeout(searchTimer);const q=e.target.value;
+ searchTimer=setTimeout(()=>searchJamendo(q),450);
+});
 
 function openPage(id){
  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
@@ -333,22 +363,10 @@ document.getElementById('progress').addEventListener('input',e=>{
 audio.addEventListener('ended',()=>document.getElementById('playButton').textContent='▶');
 
 
-// Показываем вкладку администратору по Telegram ID.
-// Это влияет только на видимость вкладки: сервер отдельно проверяет
-// подпись initData и ADMIN_TELEGRAM_IDS при публикации.
+// Проверка прав администратора через Telegram WebApp.
 async function checkAdmin(){
   const adminTab=document.getElementById('adminTab');
-  if(!tg || !adminTab)return;
-
-  const telegramUserId=Number(tg.initDataUnsafe?.user?.id || 0);
-  if(telegramUserId===7973160022){
-    adminTab.style.display='flex';
-  }
-
-  if(!tg.initData){
-    console.warn('Telegram initData отсутствует; публикация будет недоступна.');
-    return;
-  }
+  if(!tg || !tg.initData || !adminTab)return;
 
   try{
     const response=await fetch(`${API_BASE_URL}/api/me`,{
@@ -356,15 +374,11 @@ async function checkAdmin(){
       headers:{'X-Telegram-Init-Data':tg.initData}
     });
     if(!response.ok){
-      console.warn('Сервер не подтвердил администратора:',response.status);
+      console.warn('Проверка администратора не пройдена:',response.status);
       return;
     }
     const user=await response.json();
-    if(user && user.is_admin===true){
-      adminTab.style.display='flex';
-    }else{
-      adminTab.style.display='none';
-    }
+    if(user && user.is_admin===true) adminTab.style.display='flex';
   }catch(error){
     console.warn('Не удалось проверить администратора:',error);
   }
