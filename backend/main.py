@@ -1,4 +1,4 @@
-"""Melo backend - minimal production-conscious FastAPI API.
+"""Melo backend - .minimal production-conscious FastAPI API.
 
 Configuration is read from environment variables:
   DATABASE_URL        - PostgreSQL connection string (SQLAlchemy)
