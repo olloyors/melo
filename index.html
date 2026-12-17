@@ -314,24 +314,44 @@ async function searchJamendo(query){
   console.warn('Jamendo search failed:',error);render();
  }
 }
+const CYR_TO_LAT={
+ а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',
+ к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',
+ х:'h',ц:'ts',ч:'ch',ш:'sh',щ:'sch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya'
+};
+function transliterate(s){
+ return s.toLowerCase().replace(/[а-яё]/g,c=>CYR_TO_LAT[c]??c);
+}
+
+async function fetchItunes(query){
+ const url=`https://itunes.apple.com/search?term=${encodeURIComponent(query.trim())}&media=music&entity=song&limit=20`;
+ const response=await fetch(url);
+ if(!response.ok)throw new Error(`HTTP ${response.status}`);
+ const data=await response.json();
+ return (data.results||[])
+  .filter(r=>r.previewUrl)
+  .map(r=>({
+   id:'itunes-'+r.trackId,
+   title:r.trackName,
+   artist:r.artistName,
+   audio_url:r.previewUrl,
+   cover_url:r.artworkUrl100?r.artworkUrl100.replace('100x100','300x300'):null
+  }));
+}
+
 async function searchItunes(query){
  const requestId=++itunesSearchRequest;
  if(query.trim().length<2){itunesTracks=[];render();return;}
  try{
-  const url=`https://itunes.apple.com/search?term=${encodeURIComponent(query.trim())}&media=music&entity=song&limit=20`;
-  const response=await fetch(url);
-  if(!response.ok)throw new Error(`HTTP ${response.status}`);
-  const data=await response.json();
+  let results=await fetchItunes(query);
+  // Каталог Apple Music часто хранит имена артистов латиницей (Navai, а не Наваи) —
+  // если кириллический запрос ничего не дал, пробуем ту же фразу транслитом.
+  if(results.length===0 && /[а-яё]/i.test(query)){
+   const transliterated=transliterate(query);
+   if(transliterated!==query.toLowerCase()) results=await fetchItunes(transliterated);
+  }
   if(requestId!==itunesSearchRequest)return;
-  itunesTracks=(data.results||[])
-   .filter(r=>r.previewUrl)
-   .map(r=>({
-    id:'itunes-'+r.trackId,
-    title:r.trackName,
-    artist:r.artistName,
-    audio_url:r.previewUrl,
-    cover_url:r.artworkUrl100?r.artworkUrl100.replace('100x100','300x300'):null
-   }));
+  itunesTracks=results;
   for(const track of itunesTracks){
    if(favorites.some(id=>String(id)===String(track.id)))favoriteTrackCache[String(track.id)]=track;
   }
