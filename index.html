@@ -167,7 +167,7 @@ async function loadRemoteTracks(){
 
 function allAvailableTracks(){
  return [...remoteTracks,...tracks];
-}f
+}
  function saveTrack(track){
  const tx=db.transaction('tracks','readwrite');
  tx.objectStore('tracks').put(track);
@@ -227,7 +227,7 @@ function render(){
  document.getElementById('allTracks').innerHTML=filtered.length?filtered.map(trackRow).join(''):'<div class="empty">Музыка пока не найдена.<br>Добавь свои аудиофайлы в библиотеку.</div>';
  document.getElementById('libraryTracks').innerHTML=tracks.length?tracks.map(trackRow).join(''):'<div class="empty">Здесь пока пусто.<br>Добавь первый трек.</div>';
  const favTracks=available.filter(t=>favorites.includes(t.id));
- const favHTML=fav.length?fav.map(trackRow).join(''):'<div class="empty">Добавь треки в избранное нажатием на ♥</div>';
+ const favHTML=favTracks.length?favTracks.map(trackRow).join(''):'<div class="empty">Добавь треки в избранное нажатием на ♥</div>';
  document.getElementById('favorites').innerHTML=favHTML;
  document.getElementById('favoritePageTracks').innerHTML=favHTML;
  document.getElementById('recent').innerHTML=available.slice(0,4).map(t=>`
@@ -246,21 +246,35 @@ function openPage(id){
 }
 
 function playTrack(id){
- const t=tracks.find(x=>x.id===id);
- if(!t)return;
- const audio=document.getElementById('audio');
- if(currentId!==id){
-  if(audio.src)URL.revokeObjectURL(audio.src);
-  audio.src=URL.createObjectURL(t.blob);
-  currentId=id;
- }
- audio.play().catch(()=>{});
- document.getElementById('player').classList.add('show');
- document.getElementById('playingTitle').textContent=t.title;
- document.getElementById('playingArtist').textContent=t.artist;
- document.getElementById('playButton').textContent='Ⅱ';
-}
+  const t=allAvailableTracks().find(x=>String(x.id)===String(id));
+  if(!t)return;
 
+  const audio=document.getElementById('audio');
+
+  if(String(currentId)!==String(id)){
+    if(currentObjectUrl){
+      URL.revokeObjectURL(currentObjectUrl);
+      currentObjectUrl=null;
+    }
+
+    if(t.blob){
+      currentObjectUrl=URL.createObjectURL(t.blob);
+      audio.src=currentObjectUrl;
+    }else if(t.audio_url){
+      audio.src=t.audio_url;
+    }else{
+      return;
+    }
+
+    currentId=t.id;
+  }
+
+  audio.play().catch(error=>console.warn('Ошибка воспроизведения:',error));
+  document.getElementById('player').classList.add('show');
+  document.getElementById('playingTitle').textContent=t.title;
+  document.getElementById('playingArtist').textContent=t.artist;
+  document.getElementById('playButton').textContent='Ⅱ';
+}
 function togglePlay(){
  const a=document.getElementById('audio');
  if(!currentId)return;
@@ -268,10 +282,18 @@ function togglePlay(){
  else{a.pause();document.getElementById('playButton').textContent='▶';}
 }
 function stopTrack(){
- const a=document.getElementById('audio');
- a.pause();a.removeAttribute('src');a.load();
- currentId=null;
- document.getElementById('player').classList.remove('show');
+  const a=document.getElementById('audio');
+  a.pause();
+  a.removeAttribute('src');
+  a.load();
+
+  if(currentObjectUrl){
+    URL.revokeObjectURL(currentObjectUrl);
+    currentObjectUrl=null;
+  }
+
+  currentId=null;
+  document.getElementById('player').classList.remove('show');
 }
 const audio=document.getElementById('audio');
 audio.addEventListener('timeupdate',()=>{
