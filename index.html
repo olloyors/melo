@@ -162,8 +162,10 @@ let db;
 let tracks=[];
 let remoteTracks=[];
 let jamendoTracks=[];
+let itunesTracks=[];
 let searchTimer=null;
 let searchRequest=0;
+let itunesSearchRequest=0;
 let currentId=null;
 let currentObjectUrl=null;
 let playbackQueue=[];
@@ -204,7 +206,7 @@ async function loadRemoteTracks(){
 }
 
 function allAvailableTracks(){
- return [...jamendoTracks,...remoteTracks,...tracks];
+ return [...jamendoTracks,...itunesTracks,...remoteTracks,...tracks];
 }
  function saveTrack(track){
  const tx=db.transaction('tracks','readwrite');
@@ -273,7 +275,9 @@ function render(){
  const available=[...remoteTracks,...tracks];
  const filtered=available.filter(t=>(t.title+' '+t.artist).toLowerCase().includes(query));
  document.getElementById('allTracks').innerHTML=filtered.length?filtered.map(trackRow).join(''):'<div class="empty">Музыка пока не найдена.<br>Добавь свои аудиофайлы в библиотеку.</div>';
- document.getElementById('onlineTracks').innerHTML=jamendoTracks.length?'<h2>Онлайн-каталог Jamendo</h2>'+jamendoTracks.map(trackRow).join(''):'';
+ document.getElementById('onlineTracks').innerHTML=
+  (itunesTracks.length?'<h2>Найдено по запросу</h2><div class="sub" style="margin:-8px 0 14px">Превью 30 секунд — официальные клипы Apple Music</div>'+itunesTracks.map(trackRow).join(''):'')+
+  (jamendoTracks.length?'<h2>Онлайн-каталог Jamendo</h2>'+jamendoTracks.map(trackRow).join(''):'');
  document.getElementById('libraryTracks').innerHTML=tracks.length?tracks.map(trackRow).join(''):'<div class="empty">Здесь пока пусто.<br>Добавь первый трек.</div>';
  const availableById=new Map(allAvailableTracks().map(t=>[String(t.id),t]));
  const favTracks=favorites.map(id=>availableById.get(String(id))||favoriteTrackCache[String(id)]).filter(Boolean);
@@ -310,9 +314,39 @@ async function searchJamendo(query){
   console.warn('Jamendo search failed:',error);render();
  }
 }
+async function searchItunes(query){
+ const requestId=++itunesSearchRequest;
+ if(query.trim().length<2){itunesTracks=[];render();return;}
+ try{
+  const url=`https://itunes.apple.com/search?term=${encodeURIComponent(query.trim())}&media=music&entity=song&limit=20`;
+  const response=await fetch(url);
+  if(!response.ok)throw new Error(`HTTP ${response.status}`);
+  const data=await response.json();
+  if(requestId!==itunesSearchRequest)return;
+  itunesTracks=(data.results||[])
+   .filter(r=>r.previewUrl)
+   .map(r=>({
+    id:'itunes-'+r.trackId,
+    title:r.trackName,
+    artist:r.artistName,
+    audio_url:r.previewUrl,
+    cover_url:r.artworkUrl100?r.artworkUrl100.replace('100x100','300x300'):null
+   }));
+  for(const track of itunesTracks){
+   if(favorites.some(id=>String(id)===String(track.id)))favoriteTrackCache[String(track.id)]=track;
+  }
+  localStorage.setItem('melo_favorite_tracks',JSON.stringify(favoriteTrackCache));
+  render();
+ }catch(error){
+  if(requestId!==itunesSearchRequest)return;
+  itunesTracks=[];
+  console.warn('iTunes search failed:',error);
+  render();
+ }
+}
 document.getElementById('search').addEventListener('input',e=>{
  render();clearTimeout(searchTimer);const q=e.target.value;
- searchTimer=setTimeout(()=>searchJamendo(q),450);
+ searchTimer=setTimeout(()=>{searchJamendo(q);searchItunes(q);},450);
 });
 
 function openPage(id){
