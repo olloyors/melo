@@ -7,559 +7,102 @@
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 :root{--bg:#090d0b;--panel:#121a15;--green:#b7f36b;--muted:#8d9a90;--white:#f5f8f4}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--white);font-family:Arial,sans-serif;padding-bottom:110px}
-header{padding:22px 20px;display:flex;justify-content:space-between;align-items:center}
-.logo{font-size:27px;font-weight:900;letter-spacing:-1px}.logo span{color:var(--green)}
-.avatar{background:var(--green);color:#10170d;border-radius:50%;width:38px;height:38px;display:grid;place-items:center;font-weight:bold}
-main{padding:0 18px}
-h1{font-size:29px;margin:12px 0 7px}h2{font-size:20px;margin:27px 0 14px}
-.sub{color:var(--muted);font-size:14px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--white);font-family:Arial,sans-serif;padding-bottom:110px}
+header{padding:22px 20px;display:flex;justify-content:space-between;align-items:center}.logo{font-size:27px;font-weight:900}.logo span{color:var(--green)}
+.avatar{background:var(--green);color:#10170d;border-radius:50%;width:38px;height:38px;display:grid;place-items:center;font-weight:bold}main{padding:0 18px}
+h1{font-size:29px;margin:12px 0 7px}h2{font-size:20px;margin:27px 0 14px}.sub{color:var(--muted);font-size:14px}
 .search{width:100%;padding:16px;border:1px solid #29342c;border-radius:14px;background:var(--panel);color:white;font-size:15px;margin:22px 0}
-.banner{background:linear-gradient(120deg,#304b20,#111b13);padding:22px;border-radius:20px;margin:10px 0 24px}
-.banner small{color:#d1f6ae}.banner h2{font-size:27px;margin:10px 0}.banner p{color:#d0ddca;font-size:13px}
-button{border:0;cursor:pointer;font-weight:bold}
-.primary{background:var(--green);color:#10170d;padding:13px 18px;border-radius:30px}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
-.card{background:var(--panel);padding:11px;border-radius:15px;min-width:0}
+.banner{background:linear-gradient(120deg,#304b20,#111b13);padding:22px;border-radius:20px;margin:10px 0 24px}.banner small{color:#d1f6ae}.banner h2{font-size:27px;margin:10px 0}.banner p{color:#d0ddca;font-size:13px}
+button{border:0;cursor:pointer;font-weight:bold}.primary{background:var(--green);color:#10170d;padding:13px 18px;border-radius:30px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.card{background:var(--panel);padding:11px;border-radius:15px;min-width:0}
 .cover{height:135px;border-radius:11px;background:linear-gradient(135deg,#405a34,#18221a);display:grid;place-items:center;font-size:42px;margin-bottom:10px}
-.track-title{font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.artist{font-size:12px;color:var(--muted);margin-top:5px}
-.track-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #202a23}
-.mini-cover{width:49px;height:49px;flex-shrink:0;border-radius:10px;background:#293b2a;display:grid;place-items:center;font-size:23px}
-.track-info{flex:1;min-width:0}.track-info .track-title{font-size:14px}
-.track-actions{display:flex;gap:10px;align-items:center}
-.icon-btn{background:transparent;color:white;font-size:20px;padding:5px}
-.heart.active{color:var(--green)}
+.track-title{font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.artist{font-size:12px;color:var(--muted);margin-top:5px}
+.track-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #202a23}.mini-cover{width:49px;height:49px;flex-shrink:0;border-radius:10px;background:#293b2a;display:grid;place-items:center;font-size:23px}
+.track-info{flex:1;min-width:0}.track-info .track-title{font-size:14px}.track-actions{display:flex;gap:10px;align-items:center}.icon-btn{background:transparent;color:white;font-size:20px;padding:5px}.heart.active{color:var(--green)}
 .tabs{position:fixed;bottom:0;left:0;right:0;background:#111813;border-top:1px solid #28332b;display:flex;justify-content:space-around;padding:12px 4px calc(12px + env(safe-area-inset-bottom));z-index:5}
-.tab{background:none;color:var(--muted);font-size:11px;display:flex;flex-direction:column;align-items:center;gap:5px}
-.tab b{font-size:20px}.tab.active{color:var(--green)}
-.player{position:fixed;bottom:67px;left:10px;right:10px;background:#263329;border:1px solid #40513e;border-radius:14px;padding:10px 12px;display:none;align-items:center;gap:9px;z-index:4}
-.player.show{display:flex}.player-info{flex:1;min-width:0}
-.player-info strong,.player-info small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.player-info small{color:#b4c3b4;margin-top:4px}
-.player-controls{display:flex;align-items:center;gap:3px;flex-shrink:0}
-.player-controls .icon-btn{font-size:19px;padding:7px}
-.time-row{display:flex;justify-content:space-between;color:#b4c3b4;font-size:10px;margin-top:2px}
-#progress{width:100%;accent-color:var(--green);height:4px;display:block;margin:5px 0 0}
-.page{display:none}.page.active{display:block}
-.upload{display:block;background:var(--panel);border:1px dashed #53634e;padding:22px;border-radius:16px;text-align:center;margin:15px 0;color:var(--green)}
-input[type=file]{display:none}
-.empty{padding:30px 10px;text-align:center;color:var(--muted);line-height:1.6}
-footer{text-align:center;color:#66736a;font-size:11px;padding:25px}
-
-#adminTrackForm label{display:block;color:var(--muted);font-size:13px;margin:12px 0 0}
-#adminTrackForm .search{margin:8px 0 12px}
-#adminSubmit:disabled{opacity:.6;cursor:wait}
+.tab{background:none;color:var(--muted);font-size:11px;display:flex;flex-direction:column;align-items:center;gap:5px}.tab b{font-size:20px}.tab.active{color:var(--green)}
+.player{position:fixed;bottom:67px;left:10px;right:10px;background:#263329;border:1px solid #40513e;border-radius:14px;padding:10px 12px;display:none;align-items:center;gap:9px;z-index:4}.player.show{display:flex}
+.player-info{flex:1;min-width:0}.player-info strong,.player-info small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.player-info small{color:#b4c3b4;margin-top:4px}
+.player-controls{display:flex;align-items:center;gap:3px;flex-shrink:0}.player-controls .icon-btn{font-size:19px;padding:7px}
+.time-row{display:flex;justify-content:space-between;color:#b4c3b4;font-size:10px;margin-top:2px}#progress{width:100%;accent-color:var(--green);height:4px;display:block;margin:5px 0 0}
+.page{display:none}.page.active{display:block}.upload{display:block;background:var(--panel);border:1px dashed #53634e;padding:22px;border-radius:16px;text-align:center;margin:15px 0;color:var(--green)}
+input[type=file]{display:none}.empty{padding:30px 10px;text-align:center;color:var(--muted);line-height:1.6}footer{text-align:center;color:#66736a;font-size:11px;padding:25px}
+#adminTrackForm label{display:block;color:var(--muted);font-size:13px;margin:12px 0 0}#adminTrackForm .search{margin:8px 0 12px}#adminSubmit:disabled{opacity:.6;cursor:wait}
 </style>
 </head>
 <body>
-<header>
- <div class="logo">mel<span>o</span></div>
- <div class="avatar" id="avatar">M</div>
-</header>
-
+<header><div class="logo">mel<span>o</span></div><div class="avatar" id="avatar">M</div></header>
 <main>
 <section id="home" class="page active">
- <h1>Твоя музыка.</h1>
- <div class="sub">Твой мир. Твой Melo.</div>
- <input class="search" id="search" placeholder="⌕  Найти трек или исполнителя" autocomplete="off">
- <div id="onlineSearchStatus" class="sub" aria-live="polite"></div>
- <div id="onlineTracks"></div>
- <div class="banner">
-  <small>ТВОЯ МУЗЫКА — ТВОИ ПРАВИЛА</small>
-  <h2>Слушай своё.</h2>
-  <p>Добавляй любимые аудиофайлы и создавай свою коллекцию.</p>
-  <button class="primary" onclick="openPage('library')">Моя библиотека</button>
- </div>
- <h2>Недавно добавленные</h2>
- <div id="recent" class="grid"></div>
- <h2>Все треки</h2>
- <div id="allTracks"></div>
+<h1>Твоя музыка.</h1><div class="sub">Твой мир. Твой Melo.</div>
+<input class="search" id="search" placeholder="⌕  Найти трек или исполнителя" autocomplete="off">
+<div id="onlineSearchStatus" class="sub" aria-live="polite"></div><div id="itunesSearchStatus" class="sub" aria-live="polite"></div><div id="onlineTracks"></div>
+<div class="banner"><small>ТВОЯ МУЗЫКА — ТВОИ ПРАВИЛА</small><h2>Слушай своё.</h2><p>Добавляй любимые аудиофайлы и создавай свою коллекцию.</p><button class="primary" onclick="openPage('library')">Моя библиотека</button></div>
+<h2>Недавно добавленные</h2><div id="recent" class="grid"></div><h2>Все треки</h2><div id="allTracks"></div>
 </section>
-
-<section id="library" class="page">
- <h1>Моя библиотека</h1>
- <div class="sub">Твоя личная музыкальная коллекция</div>
- <label class="upload" for="audioFiles">
-  <div style="font-size:30px">＋</div>
-  <b>Добавить музыку</b>
-  <p class="sub">Выбери MP3, M4A, WAV или другой аудиофайл</p>
- </label>
- <input id="audioFiles" type="file" accept="audio/*" multiple>
- <h2>Мои треки</h2>
- <div id="libraryTracks"></div>
- <h2>Избранное</h2>
- <div id="favorites"></div>
-</section>
-
-<section id="favoritesPage" class="page">
- <h1>Избранное</h1>
- <div class="sub">Треки, которые тебе нравятся</div>
- <div id="favoritePageTracks"></div>
-</section>
-
-<section id="about" class="page">
- <h1>О Melo</h1>
- <div class="banner">
-  <h2>Музыка объединяет.</h2>
-  <p>Melo — твоя персональная музыкальная библиотека.</p>
- </div>
- <h2>Возможности</h2>
- <div class="track-row">🎵 <div class="track-info"><b>Личная музыка</b><div class="artist">Добавляй аудиофайлы</div></div></div>
- <div class="track-row">💚 <div class="track-info"><b>Избранное</b><div class="artist">Сохраняй любимые треки</div></div></div>
- <div class="track-row">🔎 <div class="track-info"><b>Поиск</b><div class="artist">Находи музыку в своей библиотеке</div></div></div>
- <footer>Melo © 2026</footer>
-</section>
-
-<section id="admin" class="page">
-  <h1>Админ-панель</h1>
-  <div class="sub">Публикация музыки для всех пользователей Melo</div>
-  <div class="card" style="margin-top:20px">
-    <form id="adminTrackForm">
-      <label for="adminTitle">Название трека</label>
-      <input class="search" id="adminTitle" name="title" required maxlength="200" placeholder="Например: Моя песня">
-      <label for="adminArtist">Исполнитель</label>
-      <input class="search" id="adminArtist" name="artist" required maxlength="200" placeholder="Имя исполнителя">
-      <label for="adminAlbum">Альбом (необязательно)</label>
-      <input class="search" id="adminAlbum" name="album" maxlength="200" placeholder="Название альбома">
-      <label for="adminAudioUrl">Прямая HTTPS-ссылка на аудио</label>
-      <input class="search" id="adminAudioUrl" name="audio_url" type="url" required placeholder="https://example.com/song.mp3">
-      <label for="adminCoverUrl">Ссылка на обложку (необязательно)</label>
-      <input class="search" id="adminCoverUrl" name="cover_url" type="url" placeholder="https://example.com/cover.jpg">
-      <button class="primary" id="adminSubmit" type="submit">Опубликовать трек</button>
-      <p id="adminMessage" class="sub" role="status" aria-live="polite"></p>
-    </form>
-  </div>
-</section>
-
+<section id="library" class="page"><h1>Моя библиотека</h1><div class="sub">Твоя личная музыкальная коллекция</div>
+<label class="upload" for="audioFiles"><div style="font-size:30px">＋</div><b>Добавить музыку</b><p class="sub">Выбери MP3, M4A, WAV или другой аудиофайл</p></label>
+<input id="audioFiles" type="file" accept="audio/*" multiple><h2>Мои треки</h2><div id="libraryTracks"></div><h2>Избранное</h2><div id="favorites"></div></section>
+<section id="favoritesPage" class="page"><h1>Избранное</h1><div class="sub">Треки, которые тебе нравятся</div><div id="favoritePageTracks"></div></section>
+<section id="about" class="page"><h1>О Melo</h1><div class="banner"><h2>Музыка объединяет.</h2><p>Melo — твоя персональная музыкальная библиотека.</p></div><h2>Возможности</h2>
+<div class="track-row">🎵 <div class="track-info"><b>Личная музыка</b><div class="artist">Добавляй аудиофайлы</div></div></div>
+<div class="track-row">💚 <div class="track-info"><b>Избранное</b><div class="artist">Сохраняй любимые треки</div></div></div><div class="track-row">🔎 <div class="track-info"><b>Поиск</b><div class="artist">Находи музыку в своей библиотеке</div></div></div><footer>Melo © 2026</footer></section>
+<section id="admin" class="page"><h1>Админ-панель</h1><div class="sub">Публикация музыки для всех пользователей Melo</div><div class="card" style="margin-top:20px"><form id="adminTrackForm">
+<label for="adminTitle">Название трека</label><input class="search" id="adminTitle" name="title" required maxlength="200" placeholder="Например: Моя песня">
+<label for="adminArtist">Исполнитель</label><input class="search" id="adminArtist" name="artist" required maxlength="200" placeholder="Имя исполнителя">
+<label for="adminAlbum">Альбом (необязательно)</label><input class="search" id="adminAlbum" name="album" maxlength="200" placeholder="Название альбома">
+<label for="adminAudioUrl">Прямая HTTPS-ссылка на аудио</label><input class="search" id="adminAudioUrl" name="audio_url" type="url" required placeholder="https://example.com/song.mp3">
+<label for="adminCoverUrl">Ссылка на обложку (необязательно)</label><input class="search" id="adminCoverUrl" name="cover_url" type="url" placeholder="https://example.com/cover.jpg">
+<button class="primary" id="adminSubmit" type="submit">Опубликовать трек</button><p id="adminMessage" class="sub" role="status" aria-live="polite"></p>
+</form></div></section>
 </main>
-
-<div class="player" id="player">
- <div class="mini-cover">🎵</div>
- <div class="player-info"><strong id="playingTitle">Нет трека</strong><small id="playingArtist">Melo Player</small><input id="progress" type="range" min="0" max="100" value="0"><div class="time-row"><span id="currentTime">0:00</span><span id="duration">0:00</span></div></div>
- <div class="player-controls"><button class="icon-btn" onclick="previousTrack()" aria-label="Предыдущий трек">⏮</button><button class="icon-btn" onclick="togglePlay()" id="playButton" aria-label="Пауза или воспроизведение">▶</button><button class="icon-btn" onclick="nextTrack()" aria-label="Следующий трек">⏭</button><button class="icon-btn" onclick="stopTrack()" aria-label="Остановить">×</button></div>
-</div>
-
-<nav class="tabs">
- <button class="tab active" data-page="home" onclick="openPage('home')"><b>⌂</b>Главная</button>
- <button class="tab" data-page="library" onclick="openPage('library')"><b>▤</b>Библиотека</button>
- <button class="tab" data-page="favoritesPage" onclick="openPage('favoritesPage')"><b>♡</b>Избранное</button>
- <button class="tab" data-page="about" onclick="openPage('about')"><b>ⓘ</b>Профиль</button>
- <button class="tab" id="adminTab" data-page="admin" onclick="openPage('admin')" style="display:none">
-  <b>⚙</b>Админ
- </button>
-</nav>
-
+<div class="player" id="player"><div class="mini-cover">🎵</div><div class="player-info"><strong id="playingTitle">Нет трека</strong><small id="playingArtist">Melo Player</small><input id="progress" type="range" min="0" max="100" value="0"><div class="time-row"><span id="currentTime">0:00</span><span id="duration">0:00</span></div></div>
+<div class="player-controls"><button class="icon-btn" onclick="previousTrack()" aria-label="Предыдущий трек">⏮</button><button class="icon-btn" onclick="togglePlay()" id="playButton" aria-label="Пауза или воспроизведение">▶</button><button class="icon-btn" onclick="nextTrack()" aria-label="Следующий трек">⏭</button><button class="icon-btn" onclick="stopTrack()" aria-label="Остановить">×</button></div></div>
+<nav class="tabs"><button class="tab active" data-page="home" onclick="openPage('home')"><b>⌂</b>Главная</button><button class="tab" data-page="library" onclick="openPage('library')"><b>▤</b>Библиотека</button><button class="tab" data-page="favoritesPage" onclick="openPage('favoritesPage')"><b>♡</b>Избранное</button><button class="tab" data-page="about" onclick="openPage('about')"><b>ⓘ</b>Профиль</button><button class="tab" id="adminTab" data-page="admin" onclick="openPage('admin')" style="display:none"><b>⚙</b>Админ</button></nav>
 <audio id="audio"></audio>
-
 <script>
 const tg=window.Telegram?.WebApp;
-if(tg){tg.ready();tg.expand();if(tg.initDataUnsafe?.user){document.getElementById('avatar').textContent=(tg.initDataUnsafe.user.first_name||'M')[0].toUpperCase();}}
-
-const DB='melo_audio_db';
-let db;
-let tracks=[];
-let remoteTracks=[];
-let jamendoTracks=[];
-let itunesTracks=[];
-let searchTimer=null;
-let searchRequest=0;
-let itunesSearchRequest=0;
-let currentId=null;
-let currentObjectUrl=null;
-let playbackQueue=[];
-let playbackIndex=-1;
+if(tg){tg.ready();tg.expand();if(tg.initDataUnsafe?.user)document.getElementById('avatar').textContent=(tg.initDataUnsafe.user.first_name||'M')[0].toUpperCase();}
+const DB='melo_audio_db';let db,tracks=[],remoteTracks=[],jamendoTracks=[],itunesTracks=[],searchTimer=null,searchRequest=0,itunesSearchRequest=0,currentId=null,currentObjectUrl=null,playbackQueue=[],playbackIndex=-1;
 const API_BASE_URL='https://melo-production-ec80d3c0.up.railway.app';
 let favorites=JSON.parse(localStorage.getItem('melo_favorites')||'[]');
 let favoriteTrackCache=JSON.parse(localStorage.getItem('melo_favorite_tracks')||'{}');
-
-const request=indexedDB.open(DB,1);
-request.onupgradeneeded=e=>{
- const d=e.target.result;
- d.createObjectStore('tracks',{keyPath:'id'});
-};
-request.onsuccess=e=>{
- db=e.target.result;
- loadTracks();
-};
-request.onerror=()=>alert('Не удалось открыть хранилище музыки.');
-
-function loadTracks(){
- const tx=db.transaction('tracks','readonly');
- tx.objectStore('tracks').getAll().onsuccess=e=>{
-  tracks=e.target.result.sort((a,b)=>b.added-a.added);
-  render();
-  loadRemoteTracks();
- };
-}
-
-async function loadRemoteTracks(){
- try{
-  const response=await fetch(`${API_BASE_URL}/api/tracks`);
-  if(!response.ok)throw new Error(`HTTP ${response.status}`);
-  remoteTracks=await response.json();
-  render();
- }catch(error){
-  console.warn('Не удалось загрузить каталог Melo:',error);
- }
-}
-
-function allAvailableTracks(){
- return [...jamendoTracks,...itunesTracks,...remoteTracks,...tracks];
-}
- function saveTrack(track){
- const tx=db.transaction('tracks','readwrite');
- tx.objectStore('tracks').put(track);
- tx.oncomplete=loadTracks;
-}
-
-document.getElementById('audioFiles').addEventListener('change',async e=>{
- const files=[...e.target.files];
- for(const file of files){
-  if(!file.type.startsWith('audio/'))continue;
-  saveTrack({
-   id:crypto.randomUUID(),
-   title:file.name.replace(/\.[^/.]+$/,''),
-   artist:'Моя музыка',
-   blob:file,
-   added:Date.now()
-  });
- }
- e.target.value='';
-});
-
-function removeTrack(id){
- if(!confirm('Удалить этот трек?'))return;
- const tx=db.transaction('tracks','readwrite');
- tx.objectStore('tracks').delete(id);
- tx.oncomplete=()=>{
-  if(currentId===id)stopTrack();
-  loadTracks();
- };
-}
-
-function toggleFavorite(id){
- const key=String(id);
- const track=allAvailableTracks().find(t=>String(t.id)===key)||favoriteTrackCache[key];
- if(favorites.some(x=>String(x)===key)){
-  favorites=favorites.filter(x=>String(x)!==key);
-  delete favoriteTrackCache[key];
- }else{
-  favorites=[...favorites.filter(x=>String(x)!==key),key];
-  if(track)favoriteTrackCache[key]=track;
- }
- localStorage.setItem('melo_favorites',JSON.stringify(favorites));
- localStorage.setItem('melo_favorite_tracks',JSON.stringify(favoriteTrackCache));
- render();
-}
-
-function trackRow(t){
- const cover=t.cover_url ? `<img src="${escapeHTML(t.cover_url)}" alt="" style="width:49px;height:49px;object-fit:cover;border-radius:10px">` : '<div class="mini-cover">♪</div>';
- return `<div class="track-row">
- ${cover}
- <div class="track-info"><div class="track-title">${escapeHTML(t.title)}</div><div class="artist">${escapeHTML(t.artist)}</div></div>
- <div class="track-actions">
- <button class="icon-btn heart ${favorites.some(id=>String(id)===String(t.id))?'active':''}" onclick="toggleFavorite('${t.id}')">♥</button>
- <button class="icon-btn" onclick="playTrack('${t.id}')">▶</button>
-${t.blob?`<button class="icon-btn" onclick="removeTrack('${t.id}')">⋯</button>`:''}
- </div></div>`;
-}
-
-function escapeHTML(s){
- return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-
-function render(){
- const query=(document.getElementById('search').value||'').toLowerCase();
- const available=[...remoteTracks,...tracks];
- const filtered=available.filter(t=>(t.title+' '+t.artist).toLowerCase().includes(query));
- document.getElementById('allTracks').innerHTML=filtered.length?filtered.map(trackRow).join(''):'<div class="empty">Музыка пока не найдена.<br>Добавь свои аудиофайлы в библиотеку.</div>';
- document.getElementById('onlineTracks').innerHTML=
-  (itunesTracks.length?'<h2>Найдено по запросу</h2><div class="sub" style="margin:-8px 0 14px">Превью 30 секунд — официальные клипы Apple Music</div>'+itunesTracks.map(trackRow).join(''):'')+
-  (jamendoTracks.length?'<h2>Онлайн-каталог Jamendo</h2>'+jamendoTracks.map(trackRow).join(''):'');
- document.getElementById('libraryTracks').innerHTML=tracks.length?tracks.map(trackRow).join(''):'<div class="empty">Здесь пока пусто.<br>Добавь первый трек.</div>';
- const availableById=new Map(allAvailableTracks().map(t=>[String(t.id),t]));
- const favTracks=favorites.map(id=>availableById.get(String(id))||favoriteTrackCache[String(id)]).filter(Boolean);
- const favHTML=favTracks.length?favTracks.map(trackRow).join(''):'<div class="empty">Добавь треки в избранное нажатием на ♥</div>';
- document.getElementById('favorites').innerHTML=favHTML;
- document.getElementById('favoritePageTracks').innerHTML=favHTML;
- document.getElementById('recent').innerHTML=available.slice(0,4).map(t=>`
- <div class="card" onclick="playTrack('${t.id}')">
- <div class="cover">♫</div><div class="track-title">${escapeHTML(t.title)}</div>
- <div class="artist">${escapeHTML(t.artist)}</div></div>`).join('')||'<div class="empty">Загрузи свою первую музыку.</div>';
-}
-
-async function searchJamendo(query){
- const status=document.getElementById('onlineSearchStatus');
- const box=document.getElementById('onlineTracks');
- const requestId=++searchRequest;
- if(query.trim().length<2){jamendoTracks=[];status.textContent='';box.innerHTML='';return;}
- status.textContent='Ищу музыку в Jamendo…';
- try{
-  const response=await fetch(`${API_BASE_URL}/api/music/search?q=${encodeURIComponent(query.trim())}&limit=20`);
-  if(!response.ok)throw new Error(`HTTP ${response.status}`);
-  const data=await response.json();
-  if(requestId!==searchRequest)return;
-  jamendoTracks=Array.isArray(data.results)?data.results:[];
-  for(const track of jamendoTracks){
-   if(favorites.some(id=>String(id)===String(track.id)))favoriteTrackCache[String(track.id)]=track;
-  }
-  localStorage.setItem('melo_favorite_tracks',JSON.stringify(favoriteTrackCache));
-  status.textContent=jamendoTracks.length?`Найдено онлайн: ${jamendoTracks.length}`:'В Jamendo ничего не найдено.';
-  render();
- }catch(error){
-  if(requestId!==searchRequest)return;
-  jamendoTracks=[];status.textContent='Не удалось выполнить онлайн-поиск. Попробуй ещё раз.';
-  console.warn('Jamendo search failed:',error);render();
- }
-}
-const CYR_TO_LAT={
- а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',
- к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',
- х:'h',ц:'ts',ч:'ch',ш:'sh',щ:'sch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya'
-};
-function transliterate(s){
- return s.toLowerCase().replace(/[а-яё]/g,c=>CYR_TO_LAT[c]??c);
-}
-
-async function fetchItunes(query){
- const url=`https://itunes.apple.com/search?term=${encodeURIComponent(query.trim())}&media=music&entity=song&limit=20`;
- const response=await fetch(url);
- if(!response.ok)throw new Error(`HTTP ${response.status}`);
- const data=await response.json();
- return (data.results||[])
-  .filter(r=>r.previewUrl)
-  .map(r=>({
-   id:'itunes-'+r.trackId,
-   title:r.trackName,
-   artist:r.artistName,
-   audio_url:r.previewUrl,
-   cover_url:r.artworkUrl100?r.artworkUrl100.replace('100x100','300x300'):null
-  }));
-}
-
-async function searchItunes(query){
- const requestId=++itunesSearchRequest;
- if(query.trim().length<2){itunesTracks=[];render();return;}
- try{
-  let results=await fetchItunes(query);
-  // Каталог Apple Music часто хранит имена артистов латиницей (Navai, а не Наваи) —
-  // если кириллический запрос ничего не дал, пробуем ту же фразу транслитом.
-  if(results.length===0 && /[а-яё]/i.test(query)){
-   const transliterated=transliterate(query);
-   if(transliterated!==query.toLowerCase()) results=await fetchItunes(transliterated);
-  }
-  if(requestId!==itunesSearchRequest)return;
-  itunesTracks=results;
-  for(const track of itunesTracks){
-   if(favorites.some(id=>String(id)===String(track.id)))favoriteTrackCache[String(track.id)]=track;
-  }
-  localStorage.setItem('melo_favorite_tracks',JSON.stringify(favoriteTrackCache));
-  render();
- }catch(error){
-  if(requestId!==itunesSearchRequest)return;
-  itunesTracks=[];
-  console.warn('iTunes search failed:',error);
-  render();
- }
-}
-document.getElementById('search').addEventListener('input',e=>{
- render();clearTimeout(searchTimer);const q=e.target.value;
- searchTimer=setTimeout(()=>{searchJamendo(q);searchItunes(q);},450);
-});
-
-function openPage(id){
- document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
- document.getElementById(id).classList.add('active');
- document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.page===id));
- window.scrollTo(0,0);
-}
-
-function formatTime(seconds){
- if(!Number.isFinite(seconds)||seconds<0)return '0:00';
- const mins=Math.floor(seconds/60);
- const secs=Math.floor(seconds%60).toString().padStart(2,'0');
- return `${mins}:${secs}`;
-}
-
-function playTrack(id,keepQueue=false){
- const key=String(id);
- const t=allAvailableTracks().find(x=>String(x.id)===key)||favoriteTrackCache[key]||playbackQueue.find(x=>String(x.id)===key);
- if(!t)return;
-
- if(!keepQueue){
-  const unique=new Map();
-  allAvailableTracks().forEach(item=>unique.set(String(item.id),item));
-  unique.set(String(t.id),t);
-  playbackQueue=[...unique.values()];
-  playbackIndex=playbackQueue.findIndex(item=>String(item.id)===key);
- }else{
-  playbackIndex=playbackQueue.findIndex(item=>String(item.id)===key);
- }
-
- const audio=document.getElementById('audio');
- if(String(currentId)!==key){
-  if(currentObjectUrl){URL.revokeObjectURL(currentObjectUrl);currentObjectUrl=null;}
-  if(t.blob){
-   currentObjectUrl=URL.createObjectURL(t.blob);
-   audio.src=currentObjectUrl;
-  }else if(t.audio_url){
-   audio.src=t.audio_url;
-  }else{return;}
-  currentId=t.id;
-  document.getElementById('progress').value=0;
-  document.getElementById('currentTime').textContent='0:00';
-  document.getElementById('duration').textContent='0:00';
- }
- document.getElementById('player').classList.add('show');
- document.getElementById('playingTitle').textContent=t.title||'Без названия';
- document.getElementById('playingArtist').textContent=t.artist||'Неизвестный исполнитель';
- audio.play().catch(error=>{
-  document.getElementById('playButton').textContent='▶';
-  console.warn('Ошибка воспроизведения:',error);
- });
-}
-
-function nextTrack(){
- if(!playbackQueue.length)return;
- const nextIndex=(playbackIndex+1)%playbackQueue.length;
- playTrack(playbackQueue[nextIndex].id,true);
-}
-
-function previousTrack(){
- const audio=document.getElementById('audio');
- if(audio.currentTime>3){audio.currentTime=0;return;}
- if(!playbackQueue.length)return;
- const previousIndex=(playbackIndex-1+playbackQueue.length)%playbackQueue.length;
- playTrack(playbackQueue[previousIndex].id,true);
-}
-
-function togglePlay(){
- const a=document.getElementById('audio');
- if(!currentId)return;
- if(a.paused){a.play().catch(error=>console.warn('Ошибка воспроизведения:',error));}
- else{a.pause();}
-}
-
-function stopTrack(){
- const a=document.getElementById('audio');
- a.pause();a.removeAttribute('src');a.load();
- if(currentObjectUrl){URL.revokeObjectURL(currentObjectUrl);currentObjectUrl=null;}
- currentId=null;
- document.getElementById('player').classList.remove('show');
- document.getElementById('playButton').textContent='▶';
- document.getElementById('progress').value=0;
- document.getElementById('currentTime').textContent='0:00';
- document.getElementById('duration').textContent='0:00';
-}
-
-const audio=document.getElementById('audio');
-audio.addEventListener('loadedmetadata',()=>{
- document.getElementById('duration').textContent=formatTime(audio.duration);
-});
-audio.addEventListener('timeupdate',()=>{
- if(audio.duration){
-  document.getElementById('progress').value=audio.currentTime/audio.duration*100;
-  document.getElementById('currentTime').textContent=formatTime(audio.currentTime);
-  document.getElementById('duration').textContent=formatTime(audio.duration);
- }
-});
-audio.addEventListener('play',()=>document.getElementById('playButton').textContent='Ⅱ');
-audio.addEventListener('pause',()=>document.getElementById('playButton').textContent='▶');
-document.getElementById('progress').addEventListener('input',e=>{
- if(audio.duration)audio.currentTime=audio.duration*e.target.value/100;
-});
-audio.addEventListener('ended',nextTrack);
-
-// Проверка прав администратора через Telegram WebApp.
-async function checkAdmin(){
-  const adminTab=document.getElementById('adminTab');
-  if(!tg || !tg.initData || !adminTab)return;
-
-  try{
-    const response=await fetch(`${API_BASE_URL}/api/me`,{
-      method:'GET',
-      headers:{'X-Telegram-Init-Data':tg.initData}
-    });
-    if(!response.ok){
-      console.warn('Проверка администратора не пройдена:',response.status);
-      return;
-    }
-    const user=await response.json();
-    if(user && user.is_admin===true) adminTab.style.display='flex';
-  }catch(error){
-    console.warn('Не удалось проверить администратора:',error);
-  }
-}
-
-const adminTrackForm=document.getElementById('adminTrackForm');
-if(adminTrackForm){
-  adminTrackForm.addEventListener('submit',async e=>{
-    e.preventDefault();
-    const message=document.getElementById('adminMessage');
-    const submit=document.getElementById('adminSubmit');
-
-    if(!tg || !tg.initData){
-      message.textContent='Открой Melo через Telegram, чтобы опубликовать трек.';
-      return;
-    }
-
-    const formData=new FormData(adminTrackForm);
-    const audioUrl=String(formData.get('audio_url')||'').trim();
-    const coverUrl=String(formData.get('cover_url')||'').trim();
-
-    if(!audioUrl.startsWith('https://')){
-      message.textContent='Ссылка на аудио должна начинаться с https://';
-      return;
-    }
-    if(coverUrl && !coverUrl.startsWith('https://')){
-      message.textContent='Ссылка на обложку должна начинаться с https://';
-      return;
-    }
-
-    const track={
-      title:String(formData.get('title')||'').trim(),
-      artist:String(formData.get('artist')||'').trim(),
-      album:String(formData.get('album')||'').trim() || null,
-      audio_url:audioUrl,
-      cover_url:coverUrl || null
-    };
-
-    if(!track.title || !track.artist){
-      message.textContent='Заполни название трека и исполнителя.';
-      return;
-    }
-
-    submit.disabled=true;
-    message.textContent='Публикую трек...';
-    try{
-      const response=await fetch(`${API_BASE_URL}/api/admin/tracks`,{
-        method:'POST',
-        headers:{
-          'Content-Type':'application/json',
-          'X-Telegram-Init-Data':tg.initData
-        },
-        body:JSON.stringify(track)
-      });
-
-      let result={};
-      try{result=await response.json();}catch(_){}
-      if(!response.ok){
-        const detail=typeof result.detail==='string' ? result.detail : `HTTP ${response.status}`;
-        throw new Error(detail);
-      }
-
-      message.textContent='Трек успешно опубликован.';
-      adminTrackForm.reset();
-      await loadRemoteTracks();
-    }catch(error){
-      message.textContent='Ошибка публикации: '+error.message;
-    }finally{
-      submit.disabled=false;
-    }
-  });
-}
+const request=indexedDB.open(DB,1);request.onupgradeneeded=e=>e.target.result.createObjectStore('tracks',{keyPath:'id'});
+request.onsuccess=e=>{db=e.target.result;loadTracks();};request.onerror=()=>alert('Не удалось открыть хранилище музыки.');
+function loadTracks(){const tx=db.transaction('tracks','readonly');tx.objectStore('tracks').getAll().onsuccess=e=>{tracks=e.target.result.sort((a,b)=>b.added-a.added);render();loadRemoteTracks();};}
+async function loadRemoteTracks(){try{const r=await fetch(`${API_BASE_URL}/api/tracks`);if(!r.ok)throw Error(`HTTP ${r.status}`);remoteTracks=await r.json();render();}catch(e){console.warn('Не удалось загрузить каталог Melo:',e);}}
+function allAvailableTracks(){return [...jamendoTracks,...itunesTracks,...remoteTracks,...tracks];}
+function saveTrack(t){const tx=db.transaction('tracks','readwrite');tx.objectStore('tracks').put(t);tx.oncomplete=loadTracks;}
+document.getElementById('audioFiles').addEventListener('change',e=>{for(const f of [...e.target.files])if(f.type.startsWith('audio/'))saveTrack({id:crypto.randomUUID(),title:f.name.replace(/\.[^/.]+$/,''),artist:'Моя музыка',blob:f,added:Date.now()});e.target.value='';});
+function removeTrack(id){if(!confirm('Удалить этот трек?'))return;const tx=db.transaction('tracks','readwrite');tx.objectStore('tracks').delete(id);tx.oncomplete=()=>{if(currentId===id)stopTrack();loadTracks();};}
+function toggleFavorite(id){const k=String(id),t=allAvailableTracks().find(x=>String(x.id)===k)||favoriteTrackCache[k];if(favorites.some(x=>String(x)===k)){favorites=favorites.filter(x=>String(x)!==k);delete favoriteTrackCache[k];}else{favorites=[...favorites.filter(x=>String(x)!==k),k];if(t)favoriteTrackCache[k]=t;}localStorage.setItem('melo_favorites',JSON.stringify(favorites));localStorage.setItem('melo_favorite_tracks',JSON.stringify(favoriteTrackCache));render();}
+function escapeHTML(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function trackRow(t){const cover=t.cover_url?`<img src="${escapeHTML(t.cover_url)}" alt="" style="width:49px;height:49px;object-fit:cover;border-radius:10px">`:'<div class="mini-cover">♪</div>';const link=t.source==='iTunes'&&t.share_url?`<a href="${escapeHTML(t.share_url)}" target="_blank" rel="noopener" style="display:inline-block;color:var(--green);font-size:11px;margin-top:5px">Открыть в Apple Music</a>`:'';return `<div class="track-row">${cover}<div class="track-info"><div class="track-title">${escapeHTML(t.title)}</div><div class="artist">${escapeHTML(t.artist)}</div>${link}</div><div class="track-actions"><button class="icon-btn heart ${favorites.some(id=>String(id)===String(t.id))?'active':''}" onclick="toggleFavorite('${t.id}')">♥</button><button class="icon-btn" onclick="playTrack('${t.id}')">▶</button>${t.blob?`<button class="icon-btn" onclick="removeTrack('${t.id}')">⋯</button>`:''}</div></div>`;}
+function render(){const q=(document.getElementById('search').value||'').toLowerCase(),available=[...remoteTracks,...tracks],filtered=available.filter(t=>(t.title+' '+t.artist).toLowerCase().includes(q));document.getElementById('allTracks').innerHTML=filtered.length?filtered.map(trackRow).join(''):'<div class="empty">Музыка пока не найдена.<br>Добавь свои аудиофайлы в библиотеку.</div>';
+document.getElementById('onlineTracks').innerHTML=(itunesTracks.length?'<h2>Найдено в iTunes</h2><div class="sub" style="margin:-8px 0 14px">Предпрослушивание до 30 секунд. Полная версия — в Apple Music.</div>'+itunesTracks.map(trackRow).join(''):'')+(jamendoTracks.length?'<h2>Онлайн-каталог Jamendo</h2>'+jamendoTracks.map(trackRow).join(''):'');
+document.getElementById('libraryTracks').innerHTML=tracks.length?tracks.map(trackRow).join(''):'<div class="empty">Здесь пока пусто.<br>Добавь первый трек.</div>';
+const map=new Map(allAvailableTracks().map(t=>[String(t.id),t])),fav=favorites.map(id=>map.get(String(id))||favoriteTrackCache[String(id)]).filter(Boolean),favHTML=fav.length?fav.map(trackRow).join(''):'<div class="empty">Добавь треки в избранное нажатием на ♥</div>';
+document.getElementById('favorites').innerHTML=favHTML;document.getElementById('favoritePageTracks').innerHTML=favHTML;
+document.getElementById('recent').innerHTML=available.slice(0,4).map(t=>`<div class="card" onclick="playTrack('${t.id}')"><div class="cover">♫</div><div class="track-title">${escapeHTML(t.title)}</div><div class="artist">${escapeHTML(t.artist)}</div></div>`).join('')||'<div class="empty">Загрузи свою первую музыку.</div>';}
+async function searchJamendo(q){const status=document.getElementById('onlineSearchStatus'),box=document.getElementById('onlineTracks'),id=++searchRequest;if(q.trim().length<2){jamendoTracks=[];status.textContent='';box.innerHTML='';return;}status.textContent='Ищу музыку в Jamendo…';try{const r=await fetch(`${API_BASE_URL}/api/music/search?q=${encodeURIComponent(q.trim())}&limit=20`);if(!r.ok)throw Error(`HTTP ${r.status}`);const d=await r.json();if(id!==searchRequest)return;jamendoTracks=Array.isArray(d.results)?d.results:[];for(const t of jamendoTracks)if(favorites.some(x=>String(x)===String(t.id)))favoriteTrackCache[String(t.id)]=t;localStorage.setItem('melo_favorite_tracks',JSON.stringify(favoriteTrackCache));status.textContent=jamendoTracks.length?`Jamendo: найдено ${jamendoTracks.length}`:'В Jamendo ничего не найдено.';render();}catch(e){if(id!==searchRequest)return;jamendoTracks=[];status.textContent='Jamendo: не удалось выполнить поиск.';console.warn(e);render();}}
+const CYR_TO_LAT={а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'h',ц:'ts',ч:'ch',ш:'sh',щ:'sch',ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya'};
+function transliterate(s){return s.toLowerCase().replace(/[а-яё]/g,c=>CYR_TO_LAT[c]??c);}
+async function fetchItunes(q){const url=`${API_BASE_URL}/api/music/itunes/search?q=${encodeURIComponent(q.trim())}&limit=20`;const r=await fetch(url);if(!r.ok)throw Error(`HTTP ${r.status}`);const d=await r.json();return(d.results||[]).filter(x=>x.previewUrl).map(x=>({id:'itunes-'+x.trackId,source:'iTunes',title:x.trackName,artist:x.artistName,audio_url:x.previewUrl,cover_url:x.artworkUrl100?x.artworkUrl100.replace('100x100','300x300'):null,share_url:x.trackViewUrl||null,duration:x.trackTimeMillis?Math.round(x.trackTimeMillis/1000):null}));}
+async function searchItunes(q){const id=++itunesSearchRequest,status=document.getElementById('itunesSearchStatus');if(q.trim().length<2){itunesTracks=[];status.textContent='';render();return;}status.textContent='Ищу в iTunes…';try{let results=await fetchItunes(q);if(!results.length&&/[а-яё]/i.test(q)){const tr=transliterate(q);if(tr!==q.toLowerCase())results=await fetchItunes(tr);}if(id!==itunesSearchRequest)return;itunesTracks=results;for(const t of itunesTracks)if(favorites.some(x=>String(x)===String(t.id)))favoriteTrackCache[String(t.id)]=t;localStorage.setItem('melo_favorite_tracks',JSON.stringify(favoriteTrackCache));status.textContent=itunesTracks.length?`iTunes: найдено ${itunesTracks.length}. Превью до 30 секунд.`:'iTunes: ничего не найдено.';render();}catch(e){if(id!==itunesSearchRequest)return;itunesTracks=[];status.textContent='iTunes: ошибка поиска. Попробуй ещё раз.';console.warn('iTunes search failed:',e);render();}}
+document.getElementById('search').addEventListener('input',e=>{render();clearTimeout(searchTimer);const q=e.target.value;searchTimer=setTimeout(()=>{searchJamendo(q);searchItunes(q);},450);});
+function openPage(id){document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.page===id));window.scrollTo(0,0);}
+function formatTime(s){if(!Number.isFinite(s)||s<0)return'0:00';return`${Math.floor(s/60)}:${Math.floor(s%60).toString().padStart(2,'0')}`;}
+function playTrack(id,keepQueue=false){const k=String(id),t=allAvailableTracks().find(x=>String(x.id)===k)||favoriteTrackCache[k]||playbackQueue.find(x=>String(x.id)===k);if(!t)return;if(!keepQueue){const m=new Map();allAvailableTracks().forEach(x=>m.set(String(x.id),x));m.set(String(t.id),t);playbackQueue=[...m.values()];playbackIndex=playbackQueue.findIndex(x=>String(x.id)===k);}else playbackIndex=playbackQueue.findIndex(x=>String(x.id)===k);
+const a=document.getElementById('audio');if(String(currentId)!==k){if(currentObjectUrl){URL.revokeObjectURL(currentObjectUrl);currentObjectUrl=null;}if(t.blob){currentObjectUrl=URL.createObjectURL(t.blob);a.src=currentObjectUrl;}else if(t.audio_url)a.src=t.audio_url;else return;currentId=t.id;document.getElementById('progress').value=0;document.getElementById('currentTime').textContent='0:00';document.getElementById('duration').textContent='0:00';}
+document.getElementById('player').classList.add('show');document.getElementById('playingTitle').textContent=t.title||'Без названия';document.getElementById('playingArtist').textContent=t.artist||'Неизвестный исполнитель';a.play().catch(e=>{document.getElementById('playButton').textContent='▶';console.warn(e);});}
+function nextTrack(){if(playbackQueue.length)playTrack(playbackQueue[(playbackIndex+1)%playbackQueue.length].id,true);}
+function previousTrack(){const a=document.getElementById('audio');if(a.currentTime>3){a.currentTime=0;return;}if(playbackQueue.length)playTrack(playbackQueue[(playbackIndex-1+playbackQueue.length)%playbackQueue.length].id,true);}
+function togglePlay(){const a=document.getElementById('audio');if(!currentId)return;if(a.paused)a.play().catch(console.warn);else a.pause();}
+function stopTrack(){const a=document.getElementById('audio');a.pause();a.removeAttribute('src');a.load();if(currentObjectUrl){URL.revokeObjectURL(currentObjectUrl);currentObjectUrl=null;}currentId=null;document.getElementById('player').classList.remove('show');document.getElementById('playButton').textContent='▶';document.getElementById('progress').value=0;document.getElementById('currentTime').textContent='0:00';document.getElementById('duration').textContent='0:00';}
+const audio=document.getElementById('audio');audio.addEventListener('loadedmetadata',()=>document.getElementById('duration').textContent=formatTime(audio.duration));audio.addEventListener('timeupdate',()=>{if(audio.duration){document.getElementById('progress').value=audio.currentTime/audio.duration*100;document.getElementById('currentTime').textContent=formatTime(audio.currentTime);document.getElementById('duration').textContent=formatTime(audio.duration);}});
+audio.addEventListener('play',()=>document.getElementById('playButton').textContent='Ⅱ');audio.addEventListener('pause',()=>document.getElementById('playButton').textContent='▶');document.getElementById('progress').addEventListener('input',e=>{if(audio.duration)audio.currentTime=audio.duration*e.target.value/100;});audio.addEventListener('ended',nextTrack);
+async function checkAdmin(){const tab=document.getElementById('adminTab');if(!tg||!tg.initData||!tab)return;try{const r=await fetch(`${API_BASE_URL}/api/me`,{headers:{'X-Telegram-Init-Data':tg.initData}});if(!r.ok){console.warn('Проверка администратора:',r.status);return;}const u=await r.json();if(u?.is_admin===true)tab.style.display='flex';}catch(e){console.warn(e);}}
+const adminTrackForm=document.getElementById('adminTrackForm');if(adminTrackForm)adminTrackForm.addEventListener('submit',async e=>{e.preventDefault();const msg=document.getElementById('adminMessage'),submit=document.getElementById('adminSubmit');if(!tg||!tg.initData){msg.textContent='Открой Melo через Telegram, чтобы опубликовать трек.';return;}const f=new FormData(adminTrackForm),audioUrl=String(f.get('audio_url')||'').trim(),coverUrl=String(f.get('cover_url')||'').trim();if(!audioUrl.startsWith('https://')){msg.textContent='Ссылка на аудио должна начинаться с https://';return;}if(coverUrl&&!coverUrl.startsWith('https://')){msg.textContent='Ссылка на обложку должна начинаться с https://';return;}const t={title:String(f.get('title')||'').trim(),artist:String(f.get('artist')||'').trim(),album:String(f.get('album')||'').trim()||null,audio_url:audioUrl,cover_url:coverUrl||null};if(!t.title||!t.artist){msg.textContent='Заполни название трека и исполнителя.';return;}submit.disabled=true;msg.textContent='Публикую трек...';try{const r=await fetch(`${API_BASE_URL}/api/admin/tracks`,{method:'POST',headers:{'Content-Type':'application/json','X-Telegram-Init-Data':tg.initData},body:JSON.stringify(t)});let d={};try{d=await r.json();}catch(_){}if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:`HTTP ${r.status}`);msg.textContent='Трек успешно опубликован.';adminTrackForm.reset();await loadRemoteTracks();}catch(err){msg.textContent='Ошибка публикации: '+err.message;}finally{submit.disabled=false;}});
 checkAdmin();
 </script>
 </body>
