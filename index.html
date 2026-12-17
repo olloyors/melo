@@ -234,13 +234,14 @@ function removeTrack(id){
 }
 
 function toggleFavorite(id){
- const track=allAvailableTracks().find(t=>String(t.id)===String(id));
- if(favorites.includes(id)){
-  favorites=favorites.filter(x=>x!==id);
-  delete favoriteTrackCache[id];
+ const key=String(id);
+ const track=allAvailableTracks().find(t=>String(t.id)===key)||favoriteTrackCache[key];
+ if(favorites.some(x=>String(x)===key)){
+  favorites=favorites.filter(x=>String(x)!==key);
+  delete favoriteTrackCache[key];
  }else{
-  favorites=[...favorites,id];
-  if(track)favoriteTrackCache[id]=track;
+  favorites=[...favorites.filter(x=>String(x)!==key),key];
+  if(track)favoriteTrackCache[key]=track;
  }
  localStorage.setItem('melo_favorites',JSON.stringify(favorites));
  localStorage.setItem('melo_favorite_tracks',JSON.stringify(favoriteTrackCache));
@@ -253,7 +254,7 @@ function trackRow(t){
  ${cover}
  <div class="track-info"><div class="track-title">${escapeHTML(t.title)}</div><div class="artist">${escapeHTML(t.artist)}</div></div>
  <div class="track-actions">
- <button class="icon-btn heart ${favorites.includes(t.id)?'active':''}" onclick="toggleFavorite('${t.id}')">♥</button>
+ <button class="icon-btn heart ${favorites.some(id=>String(id)===String(t.id))?'active':''}" onclick="toggleFavorite('${t.id}')">♥</button>
  <button class="icon-btn" onclick="playTrack('${t.id}')">▶</button>
 ${t.blob?`<button class="icon-btn" onclick="removeTrack('${t.id}')">⋯</button>`:''}
  </div></div>`;
@@ -271,7 +272,7 @@ function render(){
  document.getElementById('onlineTracks').innerHTML=jamendoTracks.length?'<h2>Онлайн-каталог Jamendo</h2>'+jamendoTracks.map(trackRow).join(''):'';
  document.getElementById('libraryTracks').innerHTML=tracks.length?tracks.map(trackRow).join(''):'<div class="empty">Здесь пока пусто.<br>Добавь первый трек.</div>';
  const availableById=new Map(allAvailableTracks().map(t=>[String(t.id),t]));
- const favTracks=favorites.map(id=>availableById.get(String(id))||favoriteTrackCache[id]).filter(Boolean);
+ const favTracks=favorites.map(id=>availableById.get(String(id))||favoriteTrackCache[String(id)]).filter(Boolean);
  const favHTML=favTracks.length?favTracks.map(trackRow).join(''):'<div class="empty">Добавь треки в избранное нажатием на ♥</div>';
  document.getElementById('favorites').innerHTML=favHTML;
  document.getElementById('favoritePageTracks').innerHTML=favHTML;
@@ -294,7 +295,7 @@ async function searchJamendo(query){
   if(requestId!==searchRequest)return;
   jamendoTracks=Array.isArray(data.results)?data.results:[];
   for(const track of jamendoTracks){
-   if(favorites.includes(track.id))favoriteTrackCache[track.id]=track;
+   if(favorites.some(id=>String(id)===String(track.id)))favoriteTrackCache[String(track.id)]=track;
   }
   localStorage.setItem('melo_favorite_tracks',JSON.stringify(favoriteTrackCache));
   status.textContent=jamendoTracks.length?`Найдено онлайн: ${jamendoTracks.length}`:'В Jamendo ничего не найдено.';
@@ -318,7 +319,8 @@ function openPage(id){
 }
 
 function playTrack(id){
-  const t=allAvailableTracks().find(x=>String(x.id)===String(id)) || favoriteTrackCache[String(id)];
+  const key=String(id);
+  const t=allAvailableTracks().find(x=>String(x.id)===key)||favoriteTrackCache[key];
   if(!t)return;
 
   const audio=document.getElementById('audio');
