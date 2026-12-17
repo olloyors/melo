@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -45,6 +44,10 @@ button{border:0;cursor:pointer;font-weight:bold}
 input[type=file]{display:none}
 .empty{padding:30px 10px;text-align:center;color:var(--muted);line-height:1.6}
 footer{text-align:center;color:#66736a;font-size:11px;padding:25px}
+
+#adminTrackForm label{display:block;color:var(--muted);font-size:13px;margin:12px 0 0}
+#adminTrackForm .search{margin:8px 0 12px}
+#adminSubmit:disabled{opacity:.6;cursor:wait}
 </style>
 </head>
 <body>
@@ -103,6 +106,28 @@ footer{text-align:center;color:#66736a;font-size:11px;padding:25px}
  <div class="track-row">🔎 <div class="track-info"><b>Поиск</b><div class="artist">Находи музыку в своей библиотеке</div></div></div>
  <footer>Melo © 2026</footer>
 </section>
+
+<section id="admin" class="page">
+  <h1>Админ-панель</h1>
+  <div class="sub">Публикация музыки для всех пользователей Melo</div>
+  <div class="card" style="margin-top:20px">
+    <form id="adminTrackForm">
+      <label for="adminTitle">Название трека</label>
+      <input class="search" id="adminTitle" name="title" required maxlength="200" placeholder="Например: Моя песня">
+      <label for="adminArtist">Исполнитель</label>
+      <input class="search" id="adminArtist" name="artist" required maxlength="200" placeholder="Имя исполнителя">
+      <label for="adminAlbum">Альбом (необязательно)</label>
+      <input class="search" id="adminAlbum" name="album" maxlength="200" placeholder="Название альбома">
+      <label for="adminAudioUrl">Прямая HTTPS-ссылка на аудио</label>
+      <input class="search" id="adminAudioUrl" name="audio_url" type="url" required placeholder="https://example.com/song.mp3">
+      <label for="adminCoverUrl">Ссылка на обложку (необязательно)</label>
+      <input class="search" id="adminCoverUrl" name="cover_url" type="url" placeholder="https://example.com/cover.jpg">
+      <button class="primary" id="adminSubmit" type="submit">Опубликовать трек</button>
+      <p id="adminMessage" class="sub" role="status" aria-live="polite"></p>
+    </form>
+  </div>
+</section>
+
 </main>
 
 <div class="player" id="player">
@@ -117,6 +142,9 @@ footer{text-align:center;color:#66736a;font-size:11px;padding:25px}
  <button class="tab" data-page="library" onclick="openPage('library')"><b>▤</b>Библиотека</button>
  <button class="tab" data-page="favoritesPage" onclick="openPage('favoritesPage')"><b>♡</b>Избранное</button>
  <button class="tab" data-page="about" onclick="openPage('about')"><b>ⓘ</b>Профиль</button>
+ <button class="tab" id="adminTab" data-page="admin" onclick="openPage('admin')" style="display:none">
+  <b>⚙</b>Админ
+ </button>
 </nav>
 
 <audio id="audio"></audio>
@@ -303,6 +331,97 @@ document.getElementById('progress').addEventListener('input',e=>{
  if(audio.duration)audio.currentTime=audio.duration*e.target.value/100;
 });
 audio.addEventListener('ended',()=>document.getElementById('playButton').textContent='▶');
+
+
+// Проверка прав администратора через Telegram WebApp.
+async function checkAdmin(){
+  const adminTab=document.getElementById('adminTab');
+  if(!tg || !tg.initData || !adminTab)return;
+
+  try{
+    const response=await fetch(`${API_BASE_URL}/api/me`,{
+      method:'GET',
+      headers:{'X-Telegram-Init-Data':tg.initData}
+    });
+    if(!response.ok){
+      console.warn('Проверка администратора не пройдена:',response.status);
+      return;
+    }
+    const user=await response.json();
+    if(user && user.is_admin===true) adminTab.style.display='flex';
+  }catch(error){
+    console.warn('Не удалось проверить администратора:',error);
+  }
+}
+
+const adminTrackForm=document.getElementById('adminTrackForm');
+if(adminTrackForm){
+  adminTrackForm.addEventListener('submit',async e=>{
+    e.preventDefault();
+    const message=document.getElementById('adminMessage');
+    const submit=document.getElementById('adminSubmit');
+
+    if(!tg || !tg.initData){
+      message.textContent='Открой Melo через Telegram, чтобы опубликовать трек.';
+      return;
+    }
+
+    const formData=new FormData(adminTrackForm);
+    const audioUrl=String(formData.get('audio_url')||'').trim();
+    const coverUrl=String(formData.get('cover_url')||'').trim();
+
+    if(!audioUrl.startsWith('https://')){
+      message.textContent='Ссылка на аудио должна начинаться с https://';
+      return;
+    }
+    if(coverUrl && !coverUrl.startsWith('https://')){
+      message.textContent='Ссылка на обложку должна начинаться с https://';
+      return;
+    }
+
+    const track={
+      title:String(formData.get('title')||'').trim(),
+      artist:String(formData.get('artist')||'').trim(),
+      album:String(formData.get('album')||'').trim() || null,
+      audio_url:audioUrl,
+      cover_url:coverUrl || null
+    };
+
+    if(!track.title || !track.artist){
+      message.textContent='Заполни название трека и исполнителя.';
+      return;
+    }
+
+    submit.disabled=true;
+    message.textContent='Публикую трек...';
+    try{
+      const response=await fetch(`${API_BASE_URL}/api/admin/tracks`,{
+        method:'POST',
+        headers:{
+          'Content-Type':'application/json',
+          'X-Telegram-Init-Data':tg.initData
+        },
+        body:JSON.stringify(track)
+      });
+
+      let result={};
+      try{result=await response.json();}catch(_){}
+      if(!response.ok){
+        const detail=typeof result.detail==='string' ? result.detail : `HTTP ${response.status}`;
+        throw new Error(detail);
+      }
+
+      message.textContent='Трек успешно опубликован.';
+      adminTrackForm.reset();
+      await loadRemoteTracks();
+    }catch(error){
+      message.textContent='Ошибка публикации: '+error.message;
+    }finally{
+      submit.disabled=false;
+    }
+  });
+}
+checkAdmin();
 </script>
 </body>
 </html>
