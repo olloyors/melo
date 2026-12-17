@@ -128,7 +128,10 @@ if(tg){tg.ready();tg.expand();if(tg.initDataUnsafe?.user){document.getElementByI
 const DB='melo_audio_db';
 let db;
 let tracks=[];
+let remoteTracks=[];
 let currentId=null;
+let currentObjectUrl=null;
+const API_BASE_URL='https://melo-production-ec80d3c0.up.railway.app';
 let favorites=JSON.parse(localStorage.getItem('melo_favorites')||'[]');
 
 const request=indexedDB.open(DB,1);
@@ -147,10 +150,25 @@ function loadTracks(){
  tx.objectStore('tracks').getAll().onsuccess=e=>{
   tracks=e.target.result.sort((a,b)=>b.added-a.added);
   render();
+  loadRemoteTracks();
  };
 }
 
-function saveTrack(track){
+async function loadRemoteTracks(){
+ try{
+  const response=await fetch(`${API_BASE_URL}/api/tracks`);
+  if(!response.ok)throw new Error(`HTTP ${response.status}`);
+  remoteTracks=await response.json();
+  render();
+ }catch(error){
+  console.warn('Не удалось загрузить каталог Melo:',error);
+ }
+}
+
+function allAvailableTracks(){
+ return [...remoteTracks,...tracks];
+}f
+ function saveTrack(track){
  const tx=db.transaction('tracks','readwrite');
  tx.objectStore('tracks').put(track);
  tx.oncomplete=loadTracks;
@@ -194,7 +212,7 @@ function trackRow(t){
  <div class="track-actions">
  <button class="icon-btn heart ${favorites.includes(t.id)?'active':''}" onclick="toggleFavorite('${t.id}')">♥</button>
  <button class="icon-btn" onclick="playTrack('${t.id}')">▶</button>
- <button class="icon-btn" onclick="removeTrack('${t.id}')">⋯</button>
+${t.blob?`<button class="icon-btn" onclick="removeTrack('${t.id}')">⋯</button>`:''}
  </div></div>`;
 }
 
@@ -204,14 +222,15 @@ function escapeHTML(s){
 
 function render(){
  const query=(document.getElementById('search').value||'').toLowerCase();
- const filtered=tracks.filter(t=>(t.title+' '+t.artist).toLowerCase().includes(query));
+ const available=allAvailableTracks();
+ const filtered=available.filter(t=>(t.title+' '+t.artist).toLowerCase().includes(query));
  document.getElementById('allTracks').innerHTML=filtered.length?filtered.map(trackRow).join(''):'<div class="empty">Музыка пока не найдена.<br>Добавь свои аудиофайлы в библиотеку.</div>';
  document.getElementById('libraryTracks').innerHTML=tracks.length?tracks.map(trackRow).join(''):'<div class="empty">Здесь пока пусто.<br>Добавь первый трек.</div>';
- const fav=tracks.filter(t=>favorites.includes(t.id));
+ const favTracks=available.filter(t=>favorites.includes(t.id));
  const favHTML=fav.length?fav.map(trackRow).join(''):'<div class="empty">Добавь треки в избранное нажатием на ♥</div>';
  document.getElementById('favorites').innerHTML=favHTML;
  document.getElementById('favoritePageTracks').innerHTML=favHTML;
- document.getElementById('recent').innerHTML=tracks.slice(0,4).map(t=>`
+ document.getElementById('recent').innerHTML=available.slice(0,4).map(t=>`
  <div class="card" onclick="playTrack('${t.id}')">
  <div class="cover">♫</div><div class="track-title">${escapeHTML(t.title)}</div>
  <div class="artist">${escapeHTML(t.artist)}</div></div>`).join('')||'<div class="empty">Загрузи свою первую музыку.</div>';
