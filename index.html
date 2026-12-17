@@ -1,8 +1,267 @@
-html
-html>head>meta charset="utf-8">meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">meta name="theme-color" content="#101010">title>Melo Music>script src="https://telegram.org/js/telegram-web-app.js">/script>
-style>
-*{box-sizing:border-box}body{margin:0;background:linear-gradient(#263d31,#101010 430px);color:#fff;font:15px system-ui}.app{max-width:600px;margin:auto;padding:16px 18px 190px}.brand{font-size:28px;font-weight:850;margin:10px 0 25px}.brand i{font-style:normal;background:#1ed760;color:#07170c;border-radius:50%;padding:4px 9px;margin-right:8px}h1{font-size:28px;margin:8px 0 18px}.search{display:flex;background:white;color:#111;border-radius:9px;padding:13px;gap:8px}.search input{border:0;outline:0;flex:1;font-size:16px}.tabs{display:flex;gap:8px;margin:16px 0}.chip{border:1px solid #555;border-radius:24px;padding:8px 15px;background:#222;color:white}.chip.active{background:white;color:#111}.section{font-size:19px;font-weight:800;margin:22px 0 12px}.hero{background:#293e33;border-radius:12px;padding:15px;display:flex;align-items:center;gap:14px}.art{width:88px;height:88px;background:linear-gradient(135deg,#668c72,#17251c);border-radius:8px;display:grid;place-items:center;font-size:34px}.hero small{color:#1ed760;font-weight:800}.hero h2{font-size:18px;margin:6px 0}.hero p,.meta{color:#aaa;font-size:12px;margin:4px 0}.play{background:#1ed760;border:0;border-radius:50%;width:40px;height:40px;font-size:17px}.track{display:flex;align-items:center;gap:12px;margin:12px 0}.track .art{width:50px;height:50px;font-size:20px;flex-shrink:0}.info{flex:1;min-width:0}.info b,.info span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.info span{color:#aaa;font-size:12px;margin-top:3px}.like{background:none;border:0;color:#ddd;font-size:21px}.notice{font-size:12px;color:#d9bd70;line-height:1.5}.player{position:fixed;bottom:62px;left:50%;transform:translateX(-50%);width:min(100%,600px);background:#242424;padding:12px 16px;border-top:1px solid #444}.now{display:flex;align-items:center;gap:10px}.now .art{width:40px;height:40px}.now .info{flex:1}.controls{display:flex;justify-content:center;align-items:center;gap:25px;margin:8px}.controls button{background:none;border:0;color:white;font-size:20px}.controls .play{background:#fff;color:#111;width:34px;height:34px}input[type=range]{width:100%;accent-color:#1ed760}nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,600px);height:62px;background:#080808;display:flex;justify-content:space-around}nav button{background:none;border:0;color:#aaa}nav button.active{color:#fff}
-/style>html>body>div class="app">div class="brand">i>♫/imelo/div>div style="color:#b9c9bf">Твоя музыка. Твоё пространство./div>h1 id="heading">Добрый вечер/h1>label class="search">⌕ input id="q" placeholder="Что хочешь послушать?"/label>div class="tabs">button class="chip active" data-tab="home">Главная/button>button class="chip" data-tab="search">Поиск/button>button class="chip" data-tab="liked">Избранное/button>/div>section id="hero">div class="section">Подборка для тебя/div>div class="hero">div class="art">♫/div>div style="flex:1">small>MELO MIX/small>h2>Открытия позднего вечера/h2>p>Музыка для твоего настроения/p>/div>button class="play" id="featured">▶/button>/div>/section>div class="section" id="list-title">Недавно добавлено/div>div id="tracks"/div>p class="notice" id="notice">Демонстрационный каталог: для прослушивания добавьте аудиофайлы, на которые у вас есть права, или подключите разрешённый музыкальный API./p>/div>div class="player">div class="now">div class="art">♫/div>div class="info">b id="title">Выбери композицию/b>span id="artist" class="meta">Melo/span>/div>button class="like" id="fav">♡/button>/div>div class="controls">button id="prev">|◀/button>button class="play" id="toggle">▶/button>button id="next">▶|/button>/div>input id="seek" type="range" min="0" max="100" value="0">audio id="audio"/audio>/div>nav>button class="active" data-tab="home">⌂ Главная/button>button data-tab="search">⌕ Поиск/button>button data-tab="liked">▤ Медиатека/button>/nav>
-script>
-const API_BASE='';const tracks=[{id:'1',title:'Midnight City Lights',artist:'Melo Sessions',album:'After Dark',url:''},{id:'2',title:'Golden Hour',artist:'Melo Sessions',album:'Warm Tones',url:''},{id:'3',title:'Blue Horizon',artist:'Northbound',album:'Open Roads',url:''},{id:'4',title:'Slow Motion',artist:'Melo Sessions',album:'After Dark',url:''}];let current=0,tab='home',liked=new Set();const $=id=>document.getElementById(id),audio=$('audio');function safe(s){return String(s).replace(/[&-_"']/g,c=>({'&':'&amp;','html':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function draw(){let q=$('q').value.toLowerCase(),list=tracks.map((t,i)=>({...t,i})).filter(t=>(tab!=='liked'||liked.has(t.id))&&(!q||(t.title+' '+t.artist+' '+t.album).toLowerCase().includes(q)));$('tracks').innerHTML=list.length?list.map(t=>'div class="track">div class="art" data-play="'+t.i+'">♫/div>div class="info" data-play="'+t.i+'">b>'+safe(t.title)+'/b>span>'+safe(t.artist)+' · '+safe(t.album)+'/span>/div>button class="like" data-like="'+t.id+'">'+(liked.has(t.id)?'♥':'♡')+'/button>button class="like" data-play="'+t.i+'">▶/button>/div>').join(''):'p class="meta">Ничего не найдено/p>';$('hero').style.display=tab==='home'&&!q?'':'none';$('heading').textContent=tab==='liked'?'Избранное':tab==='search'?'Поиск музыки':'Добрый вечер';$('list-title').textContent=tab==='liked'?'Твои любимые композиции':q?'Результаты поиска':'Недавно добавлено';document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab))}function choose(i){current=(i+tracks.length)%tracks.length;let t=tracks[current];$('title').textContent=t.title;$('artist').textContent=t.artist;if(!t.url){audio.pause();$('toggle').textContent='▶';$('notice').textContent='Для этого демо-трека не добавлен аудиофайл.';return}audio.src=t.url;audio.play();$('notice').textContent=''}function like(id){liked.has(id)?liked.delete(id):liked.add(id);draw();$('fav').textContent=liked.has(tracks[current].id)?'♥':'♡'}$('tracks').onclick=e=>{let p=e.target.closest('[data-play]'),l=e.target.closest('[data-like]');if(p)choose(+p.dataset.play);if(l)like(l.dataset.like)};document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;if(tab==='search')$('q').focus();draw()});$('q').oninput=()=>{tab='search';draw()};$('featured').onclick=()=>choose(0);$('toggle').onclick=()=>{if(!tracks[current].url){$('notice').textContent='Добавьте разрешённый аудиофайл в каталог для воспроизведения.';return}audio.paused?audio.play():audio.pause()};audio.onplay=()=>$('toggle').textContent='Ⅱ';audio.onpause=()=>$('toggle').textContent='▶';audio.ontimeupdate=()=>{if(audio.duration)$('seek').value=audio.currentTime/audio.duration*100};$('seek').oninput=e=>{if(audio.duration)audio.currentTime=audio.duration*e.target.value/100};$('prev').onclick=()=>choose(current-1);$('next').onclick=()=>choose(current+1);$('fav').onclick=()=>like(tracks[current].id);async function load(){if(!API_BASE)return;try{let r=await fetch(API_BASE+'/api/tracks');let d=await r.json();if(Array.isArray(d.items)){tracks.splice(0,tracks.length,...d.items);draw()}}catch(e){}}window.Telegram?.WebApp?.ready();window.Telegram?.WebApp?.expand();draw();load();
-/script>html>
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Melo — Музыка для тебя</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#090d0b;--panel:#121a15;--green:#b7f36b;--muted:#8d9a90;--white:#f5f8f4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--white);font-family:Arial,sans-serif;padding-bottom:110px}
+header{padding:22px 20px;display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:27px;font-weight:900;letter-spacing:-1px}.logo span{color:var(--green)}
+.avatar{background:var(--green);color:#10170d;border-radius:50%;width:38px;height:38px;display:grid;place-items:center;font-weight:bold}
+main{padding:0 18px}
+h1{font-size:29px;margin:12px 0 7px}h2{font-size:20px;margin:27px 0 14px}
+.sub{color:var(--muted);font-size:14px}
+.search{width:100%;padding:16px;border:1px solid #29342c;border-radius:14px;background:var(--panel);color:white;font-size:15px;margin:22px 0}
+.banner{background:linear-gradient(120deg,#304b20,#111b13);padding:22px;border-radius:20px;margin:10px 0 24px}
+.banner small{color:#d1f6ae}.banner h2{font-size:27px;margin:10px 0}.banner p{color:#d0ddca;font-size:13px}
+button{border:0;cursor:pointer;font-weight:bold}
+.primary{background:var(--green);color:#10170d;padding:13px 18px;border-radius:30px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.card{background:var(--panel);padding:11px;border-radius:15px;min-width:0}
+.cover{height:135px;border-radius:11px;background:linear-gradient(135deg,#405a34,#18221a);display:grid;place-items:center;font-size:42px;margin-bottom:10px}
+.track-title{font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.artist{font-size:12px;color:var(--muted);margin-top:5px}
+.track-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #202a23}
+.mini-cover{width:49px;height:49px;flex-shrink:0;border-radius:10px;background:#293b2a;display:grid;place-items:center;font-size:23px}
+.track-info{flex:1;min-width:0}.track-info .track-title{font-size:14px}
+.track-actions{display:flex;gap:10px;align-items:center}
+.icon-btn{background:transparent;color:white;font-size:20px;padding:5px}
+.heart.active{color:var(--green)}
+.tabs{position:fixed;bottom:0;left:0;right:0;background:#111813;border-top:1px solid #28332b;display:flex;justify-content:space-around;padding:12px 4px calc(12px + env(safe-area-inset-bottom));z-index:5}
+.tab{background:none;color:var(--muted);font-size:11px;display:flex;flex-direction:column;align-items:center;gap:5px}
+.tab b{font-size:20px}.tab.active{color:var(--green)}
+.player{position:fixed;bottom:67px;left:10px;right:10px;background:#263329;border:1px solid #40513e;border-radius:14px;padding:10px 13px;display:none;align-items:center;gap:12px;z-index:4}
+.player.show{display:flex}.player-info{flex:1;min-width:0}
+.player-info strong,.player-info small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player-info small{color:#b4c3b4;margin-top:4px}
+#progress{width:100%;accent-color:var(--green);height:4px}
+.page{display:none}.page.active{display:block}
+.upload{display:block;background:var(--panel);border:1px dashed #53634e;padding:22px;border-radius:16px;text-align:center;margin:15px 0;color:var(--green)}
+input[type=file]{display:none}
+.empty{padding:30px 10px;text-align:center;color:var(--muted);line-height:1.6}
+footer{text-align:center;color:#66736a;font-size:11px;padding:25px}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo">mel<span>o</span></div>
+ <div class="avatar" id="avatar">M</div>
+</header>
+
+<main>
+<section id="home" class="page active">
+ <h1>Твоя музыка.</h1>
+ <div class="sub">Твой мир. Твой Melo.</div>
+ <input class="search" id="search" placeholder="⌕  Найти трек или исполнителя">
+ <div class="banner">
+  <small>ТВОЯ МУЗЫКА — ТВОИ ПРАВИЛА</small>
+  <h2>Слушай своё.</h2>
+  <p>Добавляй любимые аудиофайлы и создавай свою коллекцию.</p>
+  <button class="primary" onclick="openPage('library')">Моя библиотека</button>
+ </div>
+ <h2>Недавно добавленные</h2>
+ <div id="recent" class="grid"></div>
+ <h2>Все треки</h2>
+ <div id="allTracks"></div>
+</section>
+
+<section id="library" class="page">
+ <h1>Моя библиотека</h1>
+ <div class="sub">Твоя личная музыкальная коллекция</div>
+ <label class="upload" for="audioFiles">
+  <div style="font-size:30px">＋</div>
+  <b>Добавить музыку</b>
+  <p class="sub">Выбери MP3, M4A, WAV или другой аудиофайл</p>
+ </label>
+ <input id="audioFiles" type="file" accept="audio/*" multiple>
+ <h2>Мои треки</h2>
+ <div id="libraryTracks"></div>
+ <h2>Избранное</h2>
+ <div id="favorites"></div>
+</section>
+
+<section id="favoritesPage" class="page">
+ <h1>Избранное</h1>
+ <div class="sub">Треки, которые тебе нравятся</div>
+ <div id="favoritePageTracks"></div>
+</section>
+
+<section id="about" class="page">
+ <h1>О Melo</h1>
+ <div class="banner">
+  <h2>Музыка объединяет.</h2>
+  <p>Melo — твоя персональная музыкальная библиотека.</p>
+ </div>
+ <h2>Возможности</h2>
+ <div class="track-row">🎵 <div class="track-info"><b>Личная музыка</b><div class="artist">Добавляй аудиофайлы</div></div></div>
+ <div class="track-row">💚 <div class="track-info"><b>Избранное</b><div class="artist">Сохраняй любимые треки</div></div></div>
+ <div class="track-row">🔎 <div class="track-info"><b>Поиск</b><div class="artist">Находи музыку в своей библиотеке</div></div></div>
+ <footer>Melo © 2026</footer>
+</section>
+</main>
+
+<div class="player" id="player">
+ <div class="mini-cover">🎵</div>
+ <div class="player-info"><strong id="playingTitle">Нет трека</strong><small id="playingArtist">Melo Player</small><input id="progress" type="range" min="0" max="100" value="0"></div>
+ <button class="icon-btn" onclick="togglePlay()" id="playButton">▶</button>
+ <button class="icon-btn" onclick="stopTrack()">×</button>
+</div>
+
+<nav class="tabs">
+ <button class="tab active" data-page="home" onclick="openPage('home')"><b>⌂</b>Главная</button>
+ <button class="tab" data-page="library" onclick="openPage('library')"><b>▤</b>Библиотека</button>
+ <button class="tab" data-page="favoritesPage" onclick="openPage('favoritesPage')"><b>♡</b>Избранное</button>
+ <button class="tab" data-page="about" onclick="openPage('about')"><b>ⓘ</b>Профиль</button>
+</nav>
+
+<audio id="audio"></audio>
+
+<script>
+const tg=window.Telegram?.WebApp;
+if(tg){tg.ready();tg.expand();if(tg.initDataUnsafe?.user){document.getElementById('avatar').textContent=(tg.initDataUnsafe.user.first_name||'M')[0].toUpperCase();}}
+
+const DB='melo_audio_db';
+let db;
+let tracks=[];
+let currentId=null;
+let favorites=JSON.parse(localStorage.getItem('melo_favorites')||'[]');
+
+const request=indexedDB.open(DB,1);
+request.onupgradeneeded=e=>{
+ const d=e.target.result;
+ d.createObjectStore('tracks',{keyPath:'id'});
+};
+request.onsuccess=e=>{
+ db=e.target.result;
+ loadTracks();
+};
+request.onerror=()=>alert('Не удалось открыть хранилище музыки.');
+
+function loadTracks(){
+ const tx=db.transaction('tracks','readonly');
+ tx.objectStore('tracks').getAll().onsuccess=e=>{
+  tracks=e.target.result.sort((a,b)=>b.added-a.added);
+  render();
+ };
+}
+
+function saveTrack(track){
+ const tx=db.transaction('tracks','readwrite');
+ tx.objectStore('tracks').put(track);
+ tx.oncomplete=loadTracks;
+}
+
+document.getElementById('audioFiles').addEventListener('change',async e=>{
+ const files=[...e.target.files];
+ for(const file of files){
+  if(!file.type.startsWith('audio/'))continue;
+  saveTrack({
+   id:crypto.randomUUID(),
+   title:file.name.replace(/\.[^/.]+$/,''),
+   artist:'Моя музыка',
+   blob:file,
+   added:Date.now()
+  });
+ }
+ e.target.value='';
+});
+
+function removeTrack(id){
+ if(!confirm('Удалить этот трек?'))return;
+ const tx=db.transaction('tracks','readwrite');
+ tx.objectStore('tracks').delete(id);
+ tx.oncomplete=()=>{
+  if(currentId===id)stopTrack();
+  loadTracks();
+ };
+}
+
+function toggleFavorite(id){
+ favorites=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];
+ localStorage.setItem('melo_favorites',JSON.stringify(favorites));
+ render();
+}
+
+function trackRow(t){
+ return `<div class="track-row">
+ <div class="mini-cover">♪</div>
+ <div class="track-info"><div class="track-title">${escapeHTML(t.title)}</div><div class="artist">${escapeHTML(t.artist)}</div></div>
+ <div class="track-actions">
+ <button class="icon-btn heart ${favorites.includes(t.id)?'active':''}" onclick="toggleFavorite('${t.id}')">♥</button>
+ <button class="icon-btn" onclick="playTrack('${t.id}')">▶</button>
+ <button class="icon-btn" onclick="removeTrack('${t.id}')">⋯</button>
+ </div></div>`;
+}
+
+function escapeHTML(s){
+ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function render(){
+ const query=(document.getElementById('search').value||'').toLowerCase();
+ const filtered=tracks.filter(t=>(t.title+' '+t.artist).toLowerCase().includes(query));
+ document.getElementById('allTracks').innerHTML=filtered.length?filtered.map(trackRow).join(''):'<div class="empty">Музыка пока не найдена.<br>Добавь свои аудиофайлы в библиотеку.</div>';
+ document.getElementById('libraryTracks').innerHTML=tracks.length?tracks.map(trackRow).join(''):'<div class="empty">Здесь пока пусто.<br>Добавь первый трек.</div>';
+ const fav=tracks.filter(t=>favorites.includes(t.id));
+ const favHTML=fav.length?fav.map(trackRow).join(''):'<div class="empty">Добавь треки в избранное нажатием на ♥</div>';
+ document.getElementById('favorites').innerHTML=favHTML;
+ document.getElementById('favoritePageTracks').innerHTML=favHTML;
+ document.getElementById('recent').innerHTML=tracks.slice(0,4).map(t=>`
+ <div class="card" onclick="playTrack('${t.id}')">
+ <div class="cover">♫</div><div class="track-title">${escapeHTML(t.title)}</div>
+ <div class="artist">${escapeHTML(t.artist)}</div></div>`).join('')||'<div class="empty">Загрузи свою первую музыку.</div>';
+}
+
+document.getElementById('search').addEventListener('input',render);
+
+function openPage(id){
+ document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+ document.getElementById(id).classList.add('active');
+ document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.page===id));
+ window.scrollTo(0,0);
+}
+
+function playTrack(id){
+ const t=tracks.find(x=>x.id===id);
+ if(!t)return;
+ const audio=document.getElementById('audio');
+ if(currentId!==id){
+  if(audio.src)URL.revokeObjectURL(audio.src);
+  audio.src=URL.createObjectURL(t.blob);
+  currentId=id;
+ }
+ audio.play().catch(()=>{});
+ document.getElementById('player').classList.add('show');
+ document.getElementById('playingTitle').textContent=t.title;
+ document.getElementById('playingArtist').textContent=t.artist;
+ document.getElementById('playButton').textContent='Ⅱ';
+}
+
+function togglePlay(){
+ const a=document.getElementById('audio');
+ if(!currentId)return;
+ if(a.paused){a.play();document.getElementById('playButton').textContent='Ⅱ';}
+ else{a.pause();document.getElementById('playButton').textContent='▶';}
+}
+function stopTrack(){
+ const a=document.getElementById('audio');
+ a.pause();a.removeAttribute('src');a.load();
+ currentId=null;
+ document.getElementById('player').classList.remove('show');
+}
+const audio=document.getElementById('audio');
+audio.addEventListener('timeupdate',()=>{
+ if(audio.duration)document.getElementById('progress').value=audio.currentTime/audio.duration*100;
+});
+document.getElementById('progress').addEventListener('input',e=>{
+ if(audio.duration)audio.currentTime=audio.duration*e.target.value/100;
+});
+audio.addEventListener('ended',()=>document.getElementById('playButton').textContent='▶');
+</script>
+</body>
+</html>
