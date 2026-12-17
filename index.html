@@ -166,6 +166,7 @@ let currentId=null;
 let currentObjectUrl=null;
 const API_BASE_URL='https://melo-production-ec80d3c0.up.railway.app';
 let favorites=JSON.parse(localStorage.getItem('melo_favorites')||'[]');
+let favoriteTrackCache=JSON.parse(localStorage.getItem('melo_favorite_tracks')||'{}');
 
 const request=indexedDB.open(DB,1);
 request.onupgradeneeded=e=>{
@@ -233,8 +234,16 @@ function removeTrack(id){
 }
 
 function toggleFavorite(id){
- favorites=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];
+ const track=allAvailableTracks().find(t=>String(t.id)===String(id));
+ if(favorites.includes(id)){
+  favorites=favorites.filter(x=>x!==id);
+  delete favoriteTrackCache[id];
+ }else{
+  favorites=[...favorites,id];
+  if(track)favoriteTrackCache[id]=track;
+ }
  localStorage.setItem('melo_favorites',JSON.stringify(favorites));
+ localStorage.setItem('melo_favorite_tracks',JSON.stringify(favoriteTrackCache));
  render();
 }
 
@@ -261,7 +270,8 @@ function render(){
  document.getElementById('allTracks').innerHTML=filtered.length?filtered.map(trackRow).join(''):'<div class="empty">Музыка пока не найдена.<br>Добавь свои аудиофайлы в библиотеку.</div>';
  document.getElementById('onlineTracks').innerHTML=jamendoTracks.length?'<h2>Онлайн-каталог Jamendo</h2>'+jamendoTracks.map(trackRow).join(''):'';
  document.getElementById('libraryTracks').innerHTML=tracks.length?tracks.map(trackRow).join(''):'<div class="empty">Здесь пока пусто.<br>Добавь первый трек.</div>';
- const favTracks=allAvailableTracks().filter(t=>favorites.includes(t.id));
+ const availableById=new Map(allAvailableTracks().map(t=>[String(t.id),t]));
+ const favTracks=favorites.map(id=>availableById.get(String(id))||favoriteTrackCache[id]).filter(Boolean);
  const favHTML=favTracks.length?favTracks.map(trackRow).join(''):'<div class="empty">Добавь треки в избранное нажатием на ♥</div>';
  document.getElementById('favorites').innerHTML=favHTML;
  document.getElementById('favoritePageTracks').innerHTML=favHTML;
@@ -274,8 +284,8 @@ function render(){
 async function searchJamendo(query){
  const status=document.getElementById('onlineSearchStatus');
  const box=document.getElementById('onlineTracks');
- if(query.trim().length<2){jamendoTracks=[];status.textContent='';box.innerHTML='';return;}
  const requestId=++searchRequest;
+ if(query.trim().length<2){jamendoTracks=[];status.textContent='';box.innerHTML='';return;}
  status.textContent='Ищу музыку в Jamendo…';
  try{
   const response=await fetch(`${API_BASE_URL}/api/music/search?q=${encodeURIComponent(query.trim())}&limit=20`);
@@ -283,6 +293,10 @@ async function searchJamendo(query){
   const data=await response.json();
   if(requestId!==searchRequest)return;
   jamendoTracks=Array.isArray(data.results)?data.results:[];
+  for(const track of jamendoTracks){
+   if(favorites.includes(track.id))favoriteTrackCache[track.id]=track;
+  }
+  localStorage.setItem('melo_favorite_tracks',JSON.stringify(favoriteTrackCache));
   status.textContent=jamendoTracks.length?`Найдено онлайн: ${jamendoTracks.length}`:'В Jamendo ничего не найдено.';
   render();
  }catch(error){
@@ -304,7 +318,7 @@ function openPage(id){
 }
 
 function playTrack(id){
-  const t=allAvailableTracks().find(x=>String(x.id)===String(id));
+  const t=allAvailableTracks().find(x=>String(x.id)===String(id)) || favoriteTrackCache[String(id)];
   if(!t)return;
 
   const audio=document.getElementById('audio');
