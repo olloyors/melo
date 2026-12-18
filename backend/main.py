@@ -16,7 +16,7 @@ import time
 import urllib.parse
 import urllib.request
 from typing import Optional
-from urllib.parse import unquote
+from urllib.parse import parse_qsl
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import RedirectResponse
@@ -189,11 +189,8 @@ def verify_telegram_init_data(init_data: str) -> dict:
     if not TELEGRAM_BOT_TOKEN:
         raise HTTPException(status_code=500, detail="TELEGRAM_BOT_TOKEN not configured")
 
-    parsed: dict = {}
-    for pair in init_data.split("&"):
-        if "=" in pair:
-            key, value = pair.split("=", 1)
-            parsed[unquote(key)] = unquote(value)
+    # parse_qsl correctly decodes percent-encoding and '+' spaces.
+    parsed: dict = dict(parse_qsl(init_data, keep_blank_values=True))
 
     auth_date = int(parsed.get("auth_date", 0))
     if time.time() - auth_date > AUTH_DATE_MAX_AGE_SECONDS:
