@@ -1,4 +1,4 @@
-"""Melo backend - .minimal production-conscious FastAPI API.
+"""Melo backend - minimal production-conscious FastAPI API.
 
 Configuration is read from environment variables:
   DATABASE_URL        - PostgreSQL connection string (SQLAlchemy)
@@ -19,6 +19,7 @@ from typing import Optional
 from urllib.parse import unquote
 
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, HttpUrl
 from sqlalchemy import (
@@ -45,6 +46,7 @@ if DATABASE_URL.startswith("postgresql://"):
     DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL[len("postgresql://"):]
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 JAMENDO_CLIENT_ID = os.environ.get("JAMENDO_CLIENT_ID", "")
+AUDIUS_API_KEY = os.environ.get("AUDIUS_API_KEY", "")
 ADMIN_TELEGRAM_IDS = {
     int(x.strip())
     for x in os.environ.get("ADMIN_TELEGRAM_IDS", "7973160022").split(",")
@@ -108,6 +110,30 @@ class PlaylistTrack(Base):
     track = relationship("Track")
 
 
+class AnalyticsEvent(Base):
+    __tablename__ = "analytics_events"
+
+    id = Column(Integer, primary_key=True, index=True)
+    telegram_id = Column(Integer, nullable=False, index=True)
+    session_id = Column(String(64), nullable=False, index=True)
+    event_type = Column(String(32), nullable=False, index=True)
+    track_id = Column(String(128), nullable=True, index=True)
+    track_title = Column(String(512), nullable=True)
+    artist = Column(String(512), nullable=True)
+    source = Column(String(64), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=func.now(), index=True)
+
+
+class AnalyticsSession(Base):
+    __tablename__ = "analytics_sessions"
+
+    id = Column(Integer, primary_key=True, index=True)
+    telegram_id = Column(Integer, nullable=False, index=True)
+    session_id = Column(String(64), nullable=False, unique=True, index=True)
+    first_seen = Column(DateTime, nullable=False, default=func.now())
+    last_seen = Column(DateTime, nullable=False, default=func.now(), index=True)
+
+
 # ---------------------------------------------------------------------------
 # Schemas
 # ---------------------------------------------------------------------------
@@ -131,6 +157,15 @@ class TrackOut(BaseModel):
     active: bool
 
     model_config = {"from_attributes": True}
+
+
+class AnalyticsEventCreate(BaseModel):
+    session_id: str
+    event_type: str
+    track_id: Optional[str] = None
+    track_title: Optional[str] = None
+    artist: Optional[str] = None
+    source: Optional[str] = None
 
 
 class FavoriteCreate(BaseModel):
@@ -253,6 +288,92 @@ def me(user: dict = Depends(get_current_user)) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Privacy-conscious usage analytics
+# ---------------------------------------------------------------------------
+
+@app.post("/api/analytics/event")
+def record_analytics_event(
+    body: AnalyticsEventCreate,
+    user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    allowed = {"app_open", "heartbeat", "track_play", "track_complete"}
+    if body.event_type not in allowed:
+        raise HTTPException(status_code=400, detail="Unsupported analytics event")
+    session_id = body.session_id.strip()[:64]
+    if not session_id:
+        raise HTTPException(status_code=400, detail="session_id is required")
+    now = __import__("datetime").datetime.utcnow()
+    session = db.query(AnalyticsSession).filter(AnalyticsSession.session_id == session_id).first()
+    if session is None:
+        session = AnalyticsSession(telegram_id=user["id"], session_id=session_id, first_seen=now, last_seen=now)
+        db.add(session)
+    else:
+        if session.telegram_id != user["id"]:
+            raise HTTPException(status_code=403, detail="Session does not belong to this user")
+        session.last_seen = now
+    if body.event_type != "heartbeat":
+        db.add(AnalyticsEvent(
+            telegram_id=user["id"], session_id=session_id,
+            event_type=body.event_type,
+            track_id=(body.track_id or "")[:128] or None,
+            track_title=(body.track_title or "")[:512] or None,
+            artist=(body.artist or "")[:512] or None,
+            source=(body.source or "")[:64] or None,
+            created_at=now,
+        ))
+    db.commit()
+    return {"ok": True}
+
+
+@app.get("/api/admin/analytics")
+def admin_analytics(days: int = 30, admin: dict = Depends(require_admin), db: Session = Depends(get_db)):
+    from datetime import datetime, timedelta
+    now = datetime.utcnow()
+    days = max(1, min(days, 90))
+    since = now - timedelta(days=days)
+    events = db.query(AnalyticsEvent).filter(AnalyticsEvent.created_at >= since).all()
+    sessions = db.query(AnalyticsSession).all()
+    users_total = db.query(AnalyticsSession.telegram_id).distinct().count()
+    active_now = len({x.telegram_id for x in sessions if x.last_seen >= now - timedelta(minutes=5)})
+    dau = len({x.telegram_id for x in sessions if x.last_seen >= now - timedelta(days=1)})
+    wau = len({x.telegram_id for x in sessions if x.last_seen >= now - timedelta(days=7)})
+    mau = len({x.telegram_id for x in sessions if x.last_seen >= now - timedelta(days=30)})
+    plays = [x for x in events if x.event_type == "track_play"]
+    top = {}
+    hourly = [0] * 24
+    daily = {}
+    sources = {}
+    for event in events:
+        if event.event_type in ("app_open", "track_play"):
+            hour = event.created_at.hour
+            hourly[hour] += 1
+            day = event.created_at.strftime("%Y-%m-%d")
+            daily[day] = daily.get(day, 0) + 1
+        if event.event_type == "track_play":
+            key = event.track_id or event.track_title or "unknown"
+            item = top.setdefault(key, {"track_id": event.track_id, "title": event.track_title or "Без названия", "artist": event.artist or "Неизвестный исполнитель", "plays": 0})
+            item["plays"] += 1
+            source = event.source or "Неизвестно"
+            sources[source] = sources.get(source, 0) + 1
+    return {
+        "period_days": days,
+        "users_total": users_total,
+        "active_now": active_now,
+        "active_24h": dau,
+        "active_7d": wau,
+        "active_30d": mau,
+        "app_opens": sum(1 for x in events if x.event_type == "app_open"),
+        "plays": len(plays),
+        "top_tracks": sorted(top.values(), key=lambda x: x["plays"], reverse=True)[:20],
+        "hourly_activity": [{"hour": f"{h:02d}:00", "events": hourly[h]} for h in range(24)],
+        "daily_activity": [{"date": k, "events": daily[k]} for k in sorted(daily)],
+        "sources": [{"source": k, "plays": v} for k, v in sorted(sources.items(), key=lambda x: x[1], reverse=True)],
+        "timezone": "UTC",
+    }
+
+
+# ---------------------------------------------------------------------------
 # Tracks (public read)
 # ---------------------------------------------------------------------------
 
@@ -339,49 +460,57 @@ def search_jamendo(q: str, limit: int = 20) -> dict:
     return {"results": results, "count": len(results)}
 
 
+
+
 # ---------------------------------------------------------------------------
-# iTunes Search API proxy
+# Audius: search and streaming
 # ---------------------------------------------------------------------------
 
-@app.get("/api/music/itunes/search")
-def search_itunes(q: str, limit: int = 20) -> dict:
+@app.get("/api/music/audius/search")
+def search_audius(q: str, limit: int = 20) -> dict:
     query = q.strip()
-
     if len(query) < 2:
-        raise HTTPException(
-            status_code=400,
-            detail="Search query must contain at least 2 characters",
-        )
-
-    params = urllib.parse.urlencode({
-        "term": query,
-        "media": "music",
-        "entity": "song",
-        "limit": max(1, min(limit, 50)),
-        "country": "us",
-    })
-
-    request = urllib.request.Request(
-        "https://itunes.apple.com/search?" + params,
-        headers={
-            "User-Agent": "MeloMusic/1.0",
-            "Accept": "application/json",
-        },
-    )
-
+        raise HTTPException(status_code=400, detail="Search query must contain at least 2 characters")
+    params = urllib.parse.urlencode({"query": query, "limit": max(1, min(limit, 30)), "sort_method": "relevant"})
+    headers = {"User-Agent": "MeloMusic/1.0", "Accept": "application/json"}
+    if AUDIUS_API_KEY:
+        headers["x-api-key"] = AUDIUS_API_KEY
+    request = urllib.request.Request("https://api.audius.co/v1/tracks/search?" + params, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=15) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except Exception as exc:
-        raise HTTPException(
-            status_code=502,
-            detail="Could not reach Apple iTunes Search API",
-        ) from exc
+        raise HTTPException(status_code=502, detail="Could not reach Audius music service") from exc
+    results = []
+    for item in payload.get("data", []):
+        track_id = item.get("id")
+        if not track_id:
+            continue
+        user = item.get("user") or {}
+        artwork = item.get("artwork") or {}
+        results.append({
+            "id": "audius-" + str(track_id),
+            "source": "Audius",
+            "title": item.get("title") or "Unknown track",
+            "artist": user.get("name") or "Unknown artist",
+            "audio_url": f"{os.environ.get('PUBLIC_API_BASE_URL', 'https://melo-production-ec80d3c0.up.railway.app').rstrip('/')}/api/music/audius/stream/{urllib.parse.quote(str(track_id), safe='')}" if os.environ.get("PUBLIC_API_BASE_URL") else f"/api/music/audius/stream/{urllib.parse.quote(str(track_id), safe='')}",
+            "cover_url": artwork.get("480x480") or artwork.get("150x150"),
+            "duration": item.get("duration"),
+            "share_url": item.get("permalink") or None,
+        })
+    return {"results": results, "count": len(results)}
 
-    return {
-        "resultCount": int(payload.get("resultCount", 0)),
-        "results": payload.get("results", []),
-    }
+
+@app.get("/api/music/audius/stream/{track_id}")
+def stream_audius(track_id: str):
+    # Audius supports api_key as a stream query parameter. The API key is a
+    # public application identifier (not the private bearer token).
+    url = f"https://api.audius.co/v1/tracks/{urllib.parse.quote(track_id, safe='')}/stream"
+    params = urllib.parse.urlencode({"api_key": AUDIUS_API_KEY}) if AUDIUS_API_KEY else ""
+    if params:
+        url += "?" + params
+    return RedirectResponse(url, status_code=307)
+
 
 # ---------------------------------------------------------------------------
 # Favorites (authenticated)
