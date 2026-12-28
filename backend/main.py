@@ -19,7 +19,7 @@ from typing import Optional
 from urllib.parse import parse_qsl
 
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, HttpUrl
 from sqlalchemy import (
@@ -617,3 +617,15 @@ def deactivate_track(
     track.active = False
     db.commit()
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Yashirin Bot admin panel (Telegram Mini App entry)
+# ---------------------------------------------------------------------------
+
+@app.get("/admin", include_in_schema=False)
+def yashirin_admin_panel():
+    panel_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "admin.html")
+    if not os.path.isfile(panel_path):
+        raise HTTPException(status_code=404, detail="Admin panel asset not found")
+    return FileResponse(panel_path, media_type="text/html")
