@@ -320,23 +320,23 @@ def proxy_yashirin_admin(path: str, method: str, init_data: str, payload: Option
 
 
 @app.get("/api/yashirin/overview")
-def yashirin_overview(admin: dict = Depends(require_admin), init_data: str = Header(..., alias="X-Telegram-Init-Data")):
+def yashirin_overview(init_data: str = Header(..., alias="X-Telegram-Init-Data")):
     return proxy_yashirin_admin("/admin-api/overview", "GET", init_data)
 
 
 @app.get("/api/yashirin/users")
-def yashirin_users(q: str = "", limit: int = 50, offset: int = 0, admin: dict = Depends(require_admin), init_data: str = Header(..., alias="X-Telegram-Init-Data")):
+def yashirin_users(q: str = "", limit: int = 50, offset: int = 0, init_data: str = Header(..., alias="X-Telegram-Init-Data")):
     query = urllib.parse.urlencode({"q": q[:100], "limit": max(1, min(limit, 100)), "offset": max(0, offset)})
     return proxy_yashirin_admin("/admin-api/users?" + query, "GET", init_data)
 
 
 @app.patch("/api/yashirin/users/{user_id}")
-def yashirin_update_user(user_id: int, body: dict, admin: dict = Depends(require_admin), init_data: str = Header(..., alias="X-Telegram-Init-Data")):
+def yashirin_update_user(user_id: int, body: dict, init_data: str = Header(..., alias="X-Telegram-Init-Data")):
     return proxy_yashirin_admin(f"/admin-api/users/{user_id}", "PATCH", init_data, body)
 
 
 @app.post("/api/yashirin/broadcast")
-def yashirin_broadcast(body: dict, admin: dict = Depends(require_admin), init_data: str = Header(..., alias="X-Telegram-Init-Data")):
+def yashirin_broadcast(body: dict, init_data: str = Header(..., alias="X-Telegram-Init-Data")):
     return proxy_yashirin_admin("/admin-api/broadcast", "POST", init_data, body)
 
 
