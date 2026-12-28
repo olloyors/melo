@@ -47,6 +47,9 @@ if DATABASE_URL.startswith("postgresql://"):
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 JAMENDO_CLIENT_ID = os.environ.get("JAMENDO_CLIENT_ID", "")
 AUDIUS_API_KEY = os.environ.get("AUDIUS_API_KEY", "")
+YASHIRIN_ADMIN_API_URL = os.environ.get("YASHIRIN_ADMIN_API_URL", "").rstrip("/")
+YASHIRIN_ADMIN_API_SECRET = os.environ.get("YASHIRIN_ADMIN_API_SECRET", "")
+
 ADMIN_TELEGRAM_IDS = {
     int(x.strip())
     for x in os.environ.get("ADMIN_TELEGRAM_IDS", "7973160022").split(",")
@@ -282,6 +285,59 @@ def me(user: dict = Depends(get_current_user)) -> dict:
         "language_code": user.get("language_code"),
         "is_admin": user["id"] in ADMIN_TELEGRAM_IDS,
     }
+
+
+# ---------------------------------------------------------------------------
+# Yashirin Bot admin API proxy.
+# Melo verifies Telegram admin session; the bot independently validates initData.
+# ---------------------------------------------------------------------------
+
+def proxy_yashirin_admin(path: str, method: str, init_data: str, payload: Optional[dict] = None):
+    if not YASHIRIN_ADMIN_API_URL or not YASHIRIN_ADMIN_API_SECRET:
+        raise HTTPException(status_code=503, detail="Yashirin Bot API is not configured")
+    url = YASHIRIN_ADMIN_API_URL + path
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    request = urllib.request.Request(
+        url, data=data, method=method,
+        headers={
+            "X-Admin-Service-Token": YASHIRIN_ADMIN_API_SECRET,
+            "X-Telegram-Init-Data": init_data,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = json.loads(exc.read().decode("utf-8")).get("detail", "Bot API request failed")
+        except Exception:
+            detail = "Bot API request failed"
+        raise HTTPException(status_code=exc.code, detail=detail) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Yashirin Bot API is unavailable") from exc
+
+
+@app.get("/api/yashirin/overview")
+def yashirin_overview(admin: dict = Depends(require_admin), init_data: str = Header(..., alias="X-Telegram-Init-Data")):
+    return proxy_yashirin_admin("/admin-api/overview", "GET", init_data)
+
+
+@app.get("/api/yashirin/users")
+def yashirin_users(q: str = "", limit: int = 50, offset: int = 0, admin: dict = Depends(require_admin), init_data: str = Header(..., alias="X-Telegram-Init-Data")):
+    query = urllib.parse.urlencode({"q": q[:100], "limit": max(1, min(limit, 100)), "offset": max(0, offset)})
+    return proxy_yashirin_admin("/admin-api/users?" + query, "GET", init_data)
+
+
+@app.patch("/api/yashirin/users/{user_id}")
+def yashirin_update_user(user_id: int, body: dict, admin: dict = Depends(require_admin), init_data: str = Header(..., alias="X-Telegram-Init-Data")):
+    return proxy_yashirin_admin(f"/admin-api/users/{user_id}", "PATCH", init_data, body)
+
+
+@app.post("/api/yashirin/broadcast")
+def yashirin_broadcast(body: dict, admin: dict = Depends(require_admin), init_data: str = Header(..., alias="X-Telegram-Init-Data")):
+    return proxy_yashirin_admin("/admin-api/broadcast", "POST", init_data, body)
 
 
 # ---------------------------------------------------------------------------
