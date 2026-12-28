@@ -265,6 +265,12 @@ def on_startup() -> None:
 # ---------------------------------------------------------------------------
 
 
+@app.get("/", include_in_schema=False)
+def app_entrypoint():
+    """Open the Yashirin admin panel from the bot's existing Mini App URL."""
+    return RedirectResponse(url="/admin", status_code=307)
+
+
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok"}
