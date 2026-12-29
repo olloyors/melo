@@ -177,6 +177,26 @@ class GameAdminAudit(Base):
     created_at = Column(DateTime, nullable=False, default=func.now())
 
 
+class GamePlayerStats(Base):
+    __tablename__ = "game_player_stats"
+    id = Column(Integer, primary_key=True, index=True)
+    telegram_id = Column(Integer, nullable=False, unique=True, index=True)
+    clicks_total = Column(Integer, nullable=False, default=0)
+    daily_claims = Column(Integer, nullable=False, default=0)
+    quiz_correct = Column(Integer, nullable=False, default=0)
+    reaction_best_ms = Column(Integer, nullable=True)
+    updated_at = Column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
+
+
+class GameAchievementUnlock(Base):
+    __tablename__ = "game_achievement_unlocks"
+    id = Column(Integer, primary_key=True, index=True)
+    telegram_id = Column(Integer, nullable=False, index=True)
+    achievement_id = Column(String(64), nullable=False, index=True)
+    reward = Column(Integer, nullable=False, default=0)
+    unlocked_at = Column(DateTime, nullable=False, default=func.now())
+
+
 # ---------------------------------------------------------------------------
 # Schemas
 # ---------------------------------------------------------------------------
@@ -754,6 +774,81 @@ def get_or_create_game_player(db: Session, telegram_id: int) -> GamePlayer:
     return player
 
 
+GAME_ACHIEVEMENTS = [
+    {"id": "first_click", "title": "Первый шаг", "description": "Сделай первый клик", "target": 1, "metric": "clicks_total", "reward": 10},
+    {"id": "clicks_100", "title": "Разогрев", "description": "Сделай 100 кликов", "target": 100, "metric": "clicks_total", "reward": 50},
+    {"id": "clicks_1000", "title": "Мастер кликов", "description": "Сделай 1 000 кликов", "target": 1000, "metric": "clicks_total", "reward": 250},
+    {"id": "coins_1000", "title": "Первая тысяча", "description": "Накопи 1 000 монет", "target": 1000, "metric": "coins", "reward": 100},
+    {"id": "coins_10000", "title": "Игровой магнат", "description": "Накопи 10 000 монет", "target": 10000, "metric": "coins", "reward": 500},
+    {"id": "daily_7", "title": "Верность игре", "description": "Забери 7 ежедневных бонусов", "target": 7, "metric": "daily_claims", "reward": 150},
+    {"id": "quiz_10", "title": "Знаток", "description": "Ответь правильно на 10 вопросов", "target": 10, "metric": "quiz_correct", "reward": 100},
+    {"id": "quiz_50", "title": "Гений викторины", "description": "Ответь правильно на 50 вопросов", "target": 50, "metric": "quiz_correct", "reward": 400},
+    {"id": "reaction_350", "title": "Молниеносный", "description": "Покажи реакцию быстрее 350 мс", "target": 350, "metric": "reaction_best_ms", "reward": 200},
+]
+
+
+def get_or_create_game_stats(db: Session, telegram_id: int) -> GamePlayerStats:
+    stats = db.query(GamePlayerStats).filter(GamePlayerStats.telegram_id == telegram_id).first()
+    if stats is None:
+        stats = GamePlayerStats(telegram_id=telegram_id)
+        db.add(stats)
+        db.flush()
+    return stats
+
+
+def evaluate_game_achievements(db: Session, player: GamePlayer, stats: GamePlayerStats) -> list:
+    existing = {x.achievement_id for x in db.query(GameAchievementUnlock).filter(
+        GameAchievementUnlock.telegram_id == player.telegram_id
+    ).all()}
+    values = {
+        "clicks_total": stats.clicks_total,
+        "daily_claims": stats.daily_claims,
+        "quiz_correct": stats.quiz_correct,
+        "reaction_best_ms": stats.reaction_best_ms or 999999,
+        "coins": player.coins,
+    }
+    unlocked = []
+    for item in GAME_ACHIEVEMENTS:
+        if item["id"] in existing:
+            continue
+        value = values[item["metric"]]
+        reached = value < item["target"] if item["metric"] == "reaction_best_ms" else value >= item["target"]
+        if reached:
+            db.add(GameAchievementUnlock(
+                telegram_id=player.telegram_id,
+                achievement_id=item["id"],
+                reward=item["reward"],
+            ))
+            player.coins += item["reward"]
+            player.score += item["reward"]
+            unlocked.append({"id": item["id"], "title": item["title"], "reward": item["reward"]})
+    return unlocked
+
+
+@app.get("/api/games/achievements")
+def games_achievements(user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    player = get_or_create_game_player(db, int(user["id"]))
+    stats = get_or_create_game_stats(db, int(user["id"]))
+    unlocked_rows = db.query(GameAchievementUnlock).filter(
+        GameAchievementUnlock.telegram_id == int(user["id"])
+    ).all()
+    unlocked = {x.achievement_id: x for x in unlocked_rows}
+    values = {
+        "clicks_total": stats.clicks_total, "daily_claims": stats.daily_claims,
+        "quiz_correct": stats.quiz_correct, "reaction_best_ms": stats.reaction_best_ms,
+        "coins": player.coins,
+    }
+    result = []
+    for item in GAME_ACHIEVEMENTS:
+        value = values[item["metric"]]
+        progress = (1 if value is not None and value < item["target"] else 0) if item["metric"] == "reaction_best_ms" else min(item["target"], int(value or 0))
+        result.append({
+            **item, "progress": progress, "unlocked": item["id"] in unlocked,
+            "unlocked_at": unlocked[item["id"]].unlocked_at.isoformat() if item["id"] in unlocked else None,
+        })
+    return {"achievements": result, "unlocked_total": len(unlocked), "total": len(GAME_ACHIEVEMENTS)}
+
+
 @app.get("/api/games/me")
 def games_me(user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
     player = get_or_create_game_player(db, int(user["id"]))
@@ -779,8 +874,11 @@ def games_click(user: dict = Depends(get_current_user), db: Session = Depends(ge
     player.click_count += 1
     player.coins += 1
     player.score += 1
+    stats = get_or_create_game_stats(db, int(user["id"]))
+    stats.clicks_total += 1
+    unlocked = evaluate_game_achievements(db, player, stats)
     db.commit()
-    return {"coins": player.coins, "score": player.score, "earned": 1}
+    return {"coins": player.coins, "score": player.score, "earned": 1, "unlocked": unlocked}
 
 
 @app.post("/api/games/daily")
@@ -791,8 +889,11 @@ def games_daily(user: dict = Depends(get_current_user), db: Session = Depends(ge
         raise HTTPException(status_code=409, detail="Ежедневный бонус уже получен")
     player.daily_claimed_at = now
     player.coins += 25
+    stats = get_or_create_game_stats(db, int(user["id"]))
+    stats.daily_claims += 1
+    unlocked = evaluate_game_achievements(db, player, stats)
     db.commit()
-    return {"coins": player.coins, "earned": 25}
+    return {"coins": player.coins, "earned": 25, "unlocked": unlocked}
 
 
 @app.post("/api/games/wheel")
@@ -805,8 +906,10 @@ def games_wheel(user: dict = Depends(get_current_user), db: Session = Depends(ge
     player.wheel_claimed_at = now
     player.coins += reward
     player.score += reward
+    stats = get_or_create_game_stats(db, int(user["id"]))
+    unlocked = evaluate_game_achievements(db, player, stats)
     db.commit()
-    return {"coins": player.coins, "earned": reward}
+    return {"coins": player.coins, "earned": reward, "unlocked": unlocked}
 
 
 @app.get("/api/games/quiz/question")
@@ -847,8 +950,12 @@ def games_quiz_answer(body: dict, user: dict = Depends(get_current_user), db: Se
     player.quiz_answered_at = datetime.utcnow()
     player.coins += earned
     player.score += earned
+    stats = get_or_create_game_stats(db, int(user["id"]))
+    if correct:
+        stats.quiz_correct += 1
+    unlocked = evaluate_game_achievements(db, player, stats)
     db.commit()
-    return {"correct": correct, "earned": earned, "coins": player.coins}
+    return {"correct": correct, "earned": earned, "coins": player.coins, "unlocked": unlocked}
 
 
 @app.post("/api/games/reaction/start")
@@ -882,8 +989,11 @@ def games_reaction_finish(body: dict, user: dict = Depends(get_current_user), db
     player = get_or_create_game_player(db, int(user["id"]))
     player.coins += reward
     player.score += reward
+    stats = get_or_create_game_stats(db, int(user["id"]))
+    stats.reaction_best_ms = min(stats.reaction_best_ms or elapsed_ms, elapsed_ms)
+    unlocked = evaluate_game_achievements(db, player, stats)
     db.commit()
-    return {"elapsed_ms": elapsed_ms, "earned": reward, "coins": player.coins}
+    return {"elapsed_ms": elapsed_ms, "earned": reward, "coins": player.coins, "unlocked": unlocked}
 
 
 @app.get("/api/games/leaderboard")
