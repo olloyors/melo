@@ -15,8 +15,8 @@ await RAPIER.init();
 const root=document.getElementById('game');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x87b9dc);scene.fog=new THREE.Fog(0x87b9dc,45,190);
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,500);
-const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.8));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;renderer.outputColorSpace=THREE.SRGBColorSpace;root.appendChild(renderer.domElement);
-scene.add(new THREE.HemisphereLight(0xd9edff,0x35415c,2));const sun=new THREE.DirectionalLight(0xffefcf,2.4);sun.position.set(-25,50,20);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
+const isMobile=matchMedia('(max-width: 800px)').matches||/Android|iPhone|iPad/i.test(navigator.userAgent);const renderer=new THREE.WebGLRenderer({antialias:!isMobile,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,isMobile?1.15:1.5));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=!isMobile;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;renderer.outputColorSpace=THREE.SRGBColorSpace;root.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xd9edff,0x35415c,2));const sun=new THREE.DirectionalLight(0xffefcf,2.4);sun.position.set(-25,50,20);sun.castShadow=true;sun.shadow.mapSize.set(isMobile?512:1024,isMobile?512:1024);scene.add(sun);
 sun.shadow.camera.left=-55;sun.shadow.camera.right=55;sun.shadow.camera.top=75;sun.shadow.camera.bottom=-55;sun.shadow.bias=-.00025;
 // Atmospheric sky, distant skyline and volumetric-style cloud clusters
 const sky=new THREE.Mesh(new THREE.SphereGeometry(420,32,20),new THREE.MeshBasicMaterial({color:0x78a9cf,side:THREE.BackSide}));scene.add(sky);
@@ -57,44 +57,37 @@ makeTree(-18,-12,1,true);
 for(let i=0;i<34;i++){const x=-65+Math.random()*130,z=-65+Math.random()*130;if(Math.hypot(x+18,z+12)>13)makeTree(x,z,.65+Math.random()*.55,false)}
 const rockMat=[mat(0x77796f,1),mat(0x969184,1),mat(0x625f56,1)];
 for(let i=0;i<95;i++){const x=-55+Math.random()*110,z=-55+Math.random()*110,r=.3+Math.random()*1.5;const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(r,1),rockMat[i%3]);rock.position.set(x,-.55+r*.25,z);rock.scale.set(1,.55+Math.random()*.6,.8);rock.rotation.set(Math.random(),Math.random()*3,Math.random());rock.castShadow=true;scene.add(rock)}
-const grassGeo=new THREE.ConeGeometry(.055,.5,4);
-for(let i=0;i<850;i++){const x=-60+Math.random()*120,z=-60+Math.random()*120;if(Math.hypot(x+18,z+12)<8)continue;const blade=new THREE.Mesh(grassGeo,grassMats[i%3]);blade.position.set(x,-.68,z);blade.rotation.z=(Math.random()-.5)*.4;blade.scale.y=.45+Math.random()*1.1;scene.add(blade)}
-const flowerMats=[mat(0xf1d6a0,1),mat(0xe6a8b7,1),mat(0xe8e5d1,1)];
-for(let i=0;i<95;i++){const x=-45+Math.random()*90,z=-45+Math.random()*90;if(Math.hypot(x+18,z+12)<10)continue;const stem=new THREE.Mesh(new THREE.CylinderGeometry(.018,.025,.32,5),grassMats[0]);stem.position.set(x,-.55,z);scene.add(stem);const bloom=new THREE.Mesh(new THREE.SphereGeometry(.09,7,6),flowerMats[i%3]);bloom.position.set(x,-.36,z);scene.add(bloom)}
+const grassGeo=new THREE.ConeGeometry(.055,.5,4),grassInst=grassMats.map(m=>new THREE.InstancedMesh(grassGeo,m,300));
+const grassCounts=[0,0,0],grassDummy=new THREE.Object3D();
+for(let i=0;i<850;i++){const x=-60+Math.random()*120,z=-60+Math.random()*120;if(Math.hypot(x+18,z+12)<8)continue;const n=i%3;grassDummy.position.set(x,-.68,z);grassDummy.rotation.set(0,Math.random()*Math.PI*2,(Math.random()-.5)*.4);grassDummy.scale.set(1,.45+Math.random()*1.1,1);grassDummy.updateMatrix();grassInst[n].setMatrixAt(grassCounts[n]++,grassDummy.matrix)}
+for(let n=0;n<3;n++){grassInst[n].count=grassCounts[n];grassInst[n].instanceMatrix.needsUpdate=true;scene.add(grassInst[n])}
+const flowerMats=[mat(0xf1d6a0,1),mat(0xe6a8b7,1),mat(0xe8e5d1,1)],stemInst=new THREE.InstancedMesh(new THREE.CylinderGeometry(.018,.025,.32,5),grassMats[0],95),bloomInst=flowerMats.map(m=>new THREE.InstancedMesh(new THREE.SphereGeometry(.09,7,6),m,40)),flowerCounts=[0,0,0];let stemCount=0;
+for(let i=0;i<95;i++){const x=-45+Math.random()*90,z=-45+Math.random()*90;if(Math.hypot(x+18,z+12)<10)continue;grassDummy.position.set(x,-.55,z);grassDummy.scale.set(1,1,1);grassDummy.updateMatrix();stemInst.setMatrixAt(stemCount++,grassDummy.matrix);const n=i%3;grassDummy.position.set(x,-.36,z);grassDummy.updateMatrix();bloomInst[n].setMatrixAt(flowerCounts[n]++,grassDummy.matrix)}
+stemInst.count=stemCount;stemInst.instanceMatrix.needsUpdate=true;scene.add(stemInst);for(let n=0;n<3;n++){bloomInst[n].count=flowerCounts[n];bloomInst[n].instanceMatrix.needsUpdate=true;scene.add(bloomInst[n])}
 
 
 /* Detailed city blocks: façades, window recesses, sills, rooftop equipment */
 const glassMats=[new THREE.MeshStandardMaterial({color:0x263e55,metalness:.55,roughness:.22}),new THREE.MeshStandardMaterial({color:0x8dbbd0,metalness:.45,roughness:.2}),new THREE.MeshStandardMaterial({color:0xe9c98a,emissive:0x6a4318,emissiveIntensity:.28,roughness:.35})];
 const trimMat=mat(0x9aa9b5,.65),roofMat=mat(0x48515a,.9),roadMat=mat(0x333a40,.96),lineMat=mat(0xd9d3bb,.8);
 const cityBlocks=[];
+const windowGeo=new THREE.BoxGeometry(.78,.95,.055),sillGeo=new THREE.BoxGeometry(.94,.09,.13);
+const windowInst=[0,1,2].map(()=>new THREE.InstancedMesh(windowGeo,glassMats[0],3200));
+const sillInst=new THREE.InstancedMesh(sillGeo,trimMat,3200);let winCounts=[0,0,0],sillCount=0;const dummy=new THREE.Object3D();
 for(let i=0;i<80;i++){
  const x=(Math.random()-.5)*170,z=(Math.random()-.5)*170,h=7+Math.random()*27,w=5+Math.random()*9,d=5+Math.random()*9;
- const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mats[i%4]);b.position.set(x,h/2-1,z);b.castShadow=true;b.receiveShadow=true;scene.add(b);
+ const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mats[i%4]);b.position.set(x,h/2-1,z);b.receiveShadow=!isMobile;scene.add(b);
  const floors=Math.max(2,Math.floor(h/3.2)),colsX=Math.max(2,Math.floor(w/1.65)),colsZ=Math.max(2,Math.floor(d/1.65));
- for(let row=0;row<floors;row++){
-  const wy=-1+(row+.55)*(h/floors);
-  for(let col=0;col<colsX;col++){
-   const wx=x-w/2+(col+.5)*w/colsX;
-   for(const face of [-1,1]){
-    const pane=new THREE.Mesh(new THREE.BoxGeometry(.78,.95,.055),glassMats[Math.random()>.86?2:Math.floor(Math.random()*2)]);
-    pane.position.set(wx,wy,z+face*(d/2+.035));scene.add(pane);
-    const sill=new THREE.Mesh(new THREE.BoxGeometry(.94,.09,.13),trimMat);sill.position.set(wx,wy-.54,z+face*(d/2+.08));scene.add(sill);
-   }
-  }
-  for(let col=0;col<colsZ;col++){
-   const wz=z-d/2+(col+.5)*d/colsZ;
-   for(const face of [-1,1]){
-    const pane=new THREE.Mesh(new THREE.BoxGeometry(.055,.95,.78),glassMats[Math.random()>.86?2:Math.floor(Math.random()*2)]);
-    pane.position.set(x+face*(w/2+.035),wy,wz);scene.add(pane);
-   }
-  }
+ function addWindow(px,py,pz,rot){const n=Math.random()>.86?2:Math.floor(Math.random()*2);if(winCounts[n]>=3200)return;dummy.position.set(px,py,pz);dummy.rotation.set(0,rot,0);dummy.updateMatrix();windowInst[n].setMatrixAt(winCounts[n]++,dummy.matrix)}
+ for(let row=0;row<floors;row++){const wy=-1+(row+.55)*(h/floors);
+  for(let col=0;col<colsX;col++){const wx=x-w/2+(col+.5)*w/colsX;for(const face of [-1,1]){addWindow(wx,wy,z+face*(d/2+.035),face===1?0:Math.PI);if(sillCount<3200){dummy.position.set(wx,wy-.54,z+face*(d/2+.08));dummy.rotation.set(0,0,0);dummy.updateMatrix();sillInst.setMatrixAt(sillCount++,dummy.matrix)}}}
+  for(let col=0;col<colsZ;col++){const wz=z-d/2+(col+.5)*d/colsZ;for(const face of [-1,1]){if(winCounts[0]+winCounts[1]+winCounts[2]<9600){dummy.position.set(x+face*(w/2+.035),wy,wz);dummy.rotation.set(0,face===1?Math.PI/2:-Math.PI/2,0);dummy.updateMatrix();const n=Math.random()>.86?2:Math.floor(Math.random()*2);windowInst[n].setMatrixAt(winCounts[n]++,dummy.matrix)}}}
  }
  const roof=new THREE.Mesh(new THREE.BoxGeometry(w+.18,.18,d+.18),roofMat);roof.position.set(x,h-1,z);scene.add(roof);
- for(let q=0;q<2;q++){const hvac=new THREE.Mesh(new THREE.BoxGeometry(1.1,.8,.9),trimMat);hvac.position.set(x+(Math.random()-.5)*w*.55,h-.48,z+(Math.random()-.5)*d*.55);hvac.castShadow=true;scene.add(hvac)}
+ for(let q=0;q<2;q++){const hvac=new THREE.Mesh(new THREE.BoxGeometry(1.1,.8,.9),trimMat);hvac.position.set(x+(Math.random()-.5)*w*.55,h-.48,z+(Math.random()-.5)*d*.55);scene.add(hvac)}
  cityBlocks.push({x,z,w,d,h});
 }
-
-
+for(let n=0;n<3;n++){windowInst[n].count=winCounts[n];windowInst[n].instanceMatrix.needsUpdate=true;scene.add(windowInst[n])}
+sillInst.count=sillCount;sillInst.instanceMatrix.needsUpdate=true;scene.add(sillInst)}
 /* Ground-level street dressing: asphalt, sidewalks, markings and street lamps */
 const road=new THREE.Mesh(new THREE.PlaneGeometry(12,180),roadMat);road.rotation.x=-Math.PI/2;road.position.set(13,-.91,0);scene.add(road);
 for(let z=-85;z<90;z+=8){const dash=new THREE.Mesh(new THREE.BoxGeometry(.16,.025,3.2),lineMat);dash.position.set(13,-.88,z);scene.add(dash)}
@@ -167,7 +160,7 @@ const target=new THREE.Vector3(pos.x,pos.y+1.1,pos.z),dist=10;
 const offset=new THREE.Vector3(Math.sin(yaw)*Math.cos(pitch)*dist,Math.sin(pitch)*dist+3,Math.cos(yaw)*Math.cos(pitch)*dist);
 camera.position.lerp(target.clone().add(offset),1-Math.pow(.001,dt));camera.lookAt(target)
 }
-function loop(){requestAnimationFrame(loop);const dt=Math.min(.05,clock.getDelta());update(dt);renderer.render(scene,camera)}requestAnimationFrame(loop);
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.8))});
+let frameHandle=0,lastFrame=0;function loop(now){frameHandle=requestAnimationFrame(loop);const targetFPS=isMobile?45:60;if(now-lastFrame<1000/targetFPS)return;lastFrame=now;const dt=Math.min(.05,clock.getDelta());update(dt);renderer.render(scene,camera)}document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelAnimationFrame(frameHandle);else{clock.getDelta();lastFrame=0;frameHandle=requestAnimationFrame(loop)}});frameHandle=requestAnimationFrame(loop);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,isMobile?1.15:1.5))});
 })();
 </script></body></html>
