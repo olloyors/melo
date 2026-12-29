@@ -45,16 +45,18 @@ const terrainMat=new THREE.MeshStandardMaterial({map:texGrass,roughness:1}),soil
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),terrainMat);ground.rotation.x=-Math.PI/2;ground.position.y=-.94;ground.receiveShadow=true;scene.add(ground);
 const dirtPatch=new THREE.Mesh(new THREE.CircleGeometry(17,48),soilMat);dirtPatch.rotation.x=-Math.PI/2;dirtPatch.position.set(-16,-.925,-12);dirtPatch.receiveShadow=true;scene.add(dirtPatch);
 function branch(a,b,r1,r2,material){const d=new THREE.Vector3().subVectors(b,a),mesh=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,d.length(),9),material);mesh.position.copy(a).add(b).multiplyScalar(.5);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());mesh.castShadow=true;scene.add(mesh);return mesh}
+const leafGeo=new THREE.SphereGeometry(1,10,8),leafInstances=leafMats.map(m=>new THREE.InstancedMesh(leafGeo,m,1200)),leafCounts=[0,0,0,0],leafDummy=new THREE.Object3D();
 function makeTree(x,z,scale=1,hero=false){
  const base=new THREE.Vector3(x,-.8,z),top=new THREE.Vector3(x+.4*scale,(-.8+(hero?19:8))*scale,z);
  branch(base,top,hero?1.35*scale:.42*scale,hero?.75*scale:.2*scale,barkMat);
  for(let k=0;k<(hero?9:4);k++){const h=(hero?5+k*1.35:2+k*1.2)*scale,side=(k%2?1:-1),end=new THREE.Vector3(x+side*(hero?5.5:2.5)*scale,h,z+(k%3-1)*(hero?3.5:1.5)*scale);branch(new THREE.Vector3(x,h*.72,z),end,hero?.52*scale:.18*scale,.08*scale,barkLight);
-   for(let j=0;j<(hero?9:6);j++){const p=end.clone().add(new THREE.Vector3((Math.random()-.5)*4.8*scale,(Math.random()-.2)*3.8*scale,(Math.random()-.5)*4.8*scale));const crown=new THREE.Mesh(new THREE.SphereGeometry((hero?1.15:.72)*scale,12,10),leafMats[(k+j)%leafMats.length]);crown.position.copy(p);crown.scale.set(1.05,.78,.92);crown.castShadow=true;crown.receiveShadow=true;scene.add(crown)}
+   for(let j=0;j<(hero?9:6);j++){const p=end.clone().add(new THREE.Vector3((Math.random()-.5)*4.8*scale,(Math.random()-.2)*3.8*scale,(Math.random()-.5)*4.8*scale));const n=(k+j)%leafMats.length;if(leafCounts[n]<1200){leafDummy.position.copy(p);leafDummy.scale.set((hero?1.15:.72)*scale*1.05,(hero?1.15:.72)*scale*.78,(hero?1.15:.72)*scale*.92);leafDummy.rotation.set(Math.random()*.2,Math.random()*6,0);leafDummy.updateMatrix();leafInstances[n].setMatrixAt(leafCounts[n]++,leafDummy.matrix)}}
  }
- for(let i=0;i<(hero?18:6);i++){const angle=i/ (hero?18:6)*Math.PI*2;const rootEnd=new THREE.Vector3(x+Math.cos(angle)*(hero?4:1.6)*scale,-.72,z+Math.sin(angle)*(hero?4:1.6)*scale);branch(base,rootEnd,hero?.42*scale:.16*scale,.05*scale,barkLight)}
+ for(let i=0;i<(hero?18:6);i++){const angle=i/(hero?18:6)*Math.PI*2;const rootEnd=new THREE.Vector3(x+Math.cos(angle)*(hero?4:1.6)*scale,-.72,z+Math.sin(angle)*(hero?4:1.6)*scale);branch(base,rootEnd,hero?.42*scale:.16*scale,.05*scale,barkLight)}
 }
 makeTree(-18,-12,1,true);
 for(let i=0;i<34;i++){const x=-65+Math.random()*130,z=-65+Math.random()*130;if(Math.hypot(x+18,z+12)>13)makeTree(x,z,.65+Math.random()*.55,false)}
+for(let n=0;n<4;n++){leafInstances[n].count=leafCounts[n];leafInstances[n].instanceMatrix.needsUpdate=true;scene.add(leafInstances[n])}
 const rockMat=[mat(0x77796f,1),mat(0x969184,1),mat(0x625f56,1)];
 for(let i=0;i<95;i++){const x=-55+Math.random()*110,z=-55+Math.random()*110,r=.3+Math.random()*1.5;const rock=new THREE.Mesh(new THREE.DodecahedronGeometry(r,1),rockMat[i%3]);rock.position.set(x,-.55+r*.25,z);rock.scale.set(1,.55+Math.random()*.6,.8);rock.rotation.set(Math.random(),Math.random()*3,Math.random());rock.castShadow=true;scene.add(rock)}
 const grassGeo=new THREE.ConeGeometry(.055,.5,4),grassInst=grassMats.map(m=>new THREE.InstancedMesh(grassGeo,m,300));
@@ -71,15 +73,15 @@ const glassMats=[new THREE.MeshStandardMaterial({color:0x263e55,metalness:.55,ro
 const trimMat=mat(0x9aa9b5,.65),roofMat=mat(0x48515a,.9),roadMat=mat(0x333a40,.96),lineMat=mat(0xd9d3bb,.8);
 const cityBlocks=[];
 const windowGeo=new THREE.BoxGeometry(.78,.95,.055),sillGeo=new THREE.BoxGeometry(.94,.09,.13);
-const windowInst=[0,1,2].map(()=>new THREE.InstancedMesh(windowGeo,glassMats[0],3200));
-const sillInst=new THREE.InstancedMesh(sillGeo,trimMat,3200);let winCounts=[0,0,0],sillCount=0;const dummy=new THREE.Object3D();
+const windowInst=[0,1,2].map(()=>new THREE.InstancedMesh(windowGeo,glassMats[0],6000));
+const sillInst=new THREE.InstancedMesh(sillGeo,trimMat,6000);let winCounts=[0,0,0],sillCount=0;const dummy=new THREE.Object3D();
 for(let i=0;i<80;i++){
  const x=(Math.random()-.5)*170,z=(Math.random()-.5)*170,h=7+Math.random()*27,w=5+Math.random()*9,d=5+Math.random()*9;
  const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mats[i%4]);b.position.set(x,h/2-1,z);b.receiveShadow=!isMobile;scene.add(b);
  const floors=Math.max(2,Math.floor(h/3.2)),colsX=Math.max(2,Math.floor(w/1.65)),colsZ=Math.max(2,Math.floor(d/1.65));
- function addWindow(px,py,pz,rot){const n=Math.random()>.86?2:Math.floor(Math.random()*2);if(winCounts[n]>=3200)return;dummy.position.set(px,py,pz);dummy.rotation.set(0,rot,0);dummy.updateMatrix();windowInst[n].setMatrixAt(winCounts[n]++,dummy.matrix)}
+ function addWindow(px,py,pz,rot){const n=Math.random()>.86?2:Math.floor(Math.random()*2);if(winCounts[n]>=6000)return;dummy.position.set(px,py,pz);dummy.rotation.set(0,rot,0);dummy.updateMatrix();windowInst[n].setMatrixAt(winCounts[n]++,dummy.matrix)}
  for(let row=0;row<floors;row++){const wy=-1+(row+.55)*(h/floors);
-  for(let col=0;col<colsX;col++){const wx=x-w/2+(col+.5)*w/colsX;for(const face of [-1,1]){addWindow(wx,wy,z+face*(d/2+.035),face===1?0:Math.PI);if(sillCount<3200){dummy.position.set(wx,wy-.54,z+face*(d/2+.08));dummy.rotation.set(0,0,0);dummy.updateMatrix();sillInst.setMatrixAt(sillCount++,dummy.matrix)}}}
+  for(let col=0;col<colsX;col++){const wx=x-w/2+(col+.5)*w/colsX;for(const face of [-1,1]){addWindow(wx,wy,z+face*(d/2+.035),face===1?0:Math.PI);if(sillCount<6000){dummy.position.set(wx,wy-.54,z+face*(d/2+.08));dummy.rotation.set(0,0,0);dummy.updateMatrix();sillInst.setMatrixAt(sillCount++,dummy.matrix)}}}
   for(let col=0;col<colsZ;col++){const wz=z-d/2+(col+.5)*d/colsZ;for(const face of [-1,1]){if(winCounts[0]+winCounts[1]+winCounts[2]<9600){dummy.position.set(x+face*(w/2+.035),wy,wz);dummy.rotation.set(0,face===1?Math.PI/2:-Math.PI/2,0);dummy.updateMatrix();const n=Math.random()>.86?2:Math.floor(Math.random()*2);windowInst[n].setMatrixAt(winCounts[n]++,dummy.matrix)}}}
  }
  const roof=new THREE.Mesh(new THREE.BoxGeometry(w+.18,.18,d+.18),roofMat);roof.position.set(x,h-1,z);scene.add(roof);
