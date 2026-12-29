@@ -876,7 +876,7 @@ def games_reaction_finish(body: dict, user: dict = Depends(get_current_user), db
 
 
 @app.get("/api/games/leaderboard")
-def games_leaderboard(limit: int = 20, db: Session = Depends(get_db)):
+def games_leaderboard(limit: int = 20, user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
     limit = max(1, min(limit, 50))
     players = db.query(GamePlayer).order_by(GamePlayer.score.desc(), GamePlayer.coins.desc()).limit(limit).all()
     return {"players": [
