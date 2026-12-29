@@ -26,12 +26,14 @@ from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, HttpUrl
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Column,
     DateTime,
     ForeignKey,
     Integer,
     String,
+    text,
     create_engine,
     func,
 )
@@ -86,7 +88,7 @@ class UserFavorite(Base):
     __tablename__ = "user_favorites"
 
     id = Column(Integer, primary_key=True, index=True)
-    telegram_id = Column(Integer, nullable=False, index=True)
+    telegram_id = Column(BigInteger, nullable=False, index=True)
     track_id = Column(Integer, ForeignKey("tracks.id"), nullable=False)
     created_at = Column(DateTime, server_default=func.now())
 
@@ -98,7 +100,7 @@ class Playlist(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(512), nullable=False)
-    telegram_id = Column(Integer, nullable=False, index=True)
+    telegram_id = Column(BigInteger, nullable=False, index=True)
     created_at = Column(DateTime, server_default=func.now())
 
     tracks = relationship("PlaylistTrack", back_populates="playlist")
@@ -120,7 +122,7 @@ class AnalyticsEvent(Base):
     __tablename__ = "analytics_events"
 
     id = Column(Integer, primary_key=True, index=True)
-    telegram_id = Column(Integer, nullable=False, index=True)
+    telegram_id = Column(BigInteger, nullable=False, index=True)
     session_id = Column(String(64), nullable=False, index=True)
     event_type = Column(String(32), nullable=False, index=True)
     track_id = Column(String(128), nullable=True, index=True)
@@ -134,7 +136,7 @@ class AnalyticsSession(Base):
     __tablename__ = "analytics_sessions"
 
     id = Column(Integer, primary_key=True, index=True)
-    telegram_id = Column(Integer, nullable=False, index=True)
+    telegram_id = Column(BigInteger, nullable=False, index=True)
     session_id = Column(String(64), nullable=False, unique=True, index=True)
     first_seen = Column(DateTime, nullable=False, default=func.now())
     last_seen = Column(DateTime, nullable=False, default=func.now(), index=True)
@@ -143,7 +145,7 @@ class AnalyticsSession(Base):
 class GamePlayer(Base):
     __tablename__ = "game_players"
     id = Column(Integer, primary_key=True, index=True)
-    telegram_id = Column(Integer, nullable=False, unique=True, index=True)
+    telegram_id = Column(BigInteger, nullable=False, unique=True, index=True)
     coins = Column(Integer, nullable=False, default=0)
     score = Column(Integer, nullable=False, default=0)
     daily_claimed_at = Column(DateTime, nullable=True)
@@ -161,7 +163,7 @@ class GamePlayer(Base):
 class GameChallenge(Base):
     __tablename__ = "game_challenges"
     id = Column(String(36), primary_key=True)
-    telegram_id = Column(Integer, nullable=False, index=True)
+    telegram_id = Column(BigInteger, nullable=False, index=True)
     started_at = Column(DateTime, nullable=False, default=func.now())
     finished_at = Column(DateTime, nullable=True)
     reward = Column(Integer, nullable=False, default=0)
@@ -170,8 +172,8 @@ class GameChallenge(Base):
 class GameAdminAudit(Base):
     __tablename__ = "game_admin_audit"
     id = Column(Integer, primary_key=True, index=True)
-    admin_telegram_id = Column(Integer, nullable=False, index=True)
-    target_telegram_id = Column(Integer, nullable=False, index=True)
+    admin_telegram_id = Column(BigInteger, nullable=False, index=True)
+    target_telegram_id = Column(BigInteger, nullable=False, index=True)
     delta = Column(Integer, nullable=False)
     reason = Column(String(240), nullable=False)
     created_at = Column(DateTime, nullable=False, default=func.now())
@@ -180,7 +182,7 @@ class GameAdminAudit(Base):
 class GamePlayerStats(Base):
     __tablename__ = "game_player_stats"
     id = Column(Integer, primary_key=True, index=True)
-    telegram_id = Column(Integer, nullable=False, unique=True, index=True)
+    telegram_id = Column(BigInteger, nullable=False, unique=True, index=True)
     clicks_total = Column(Integer, nullable=False, default=0)
     daily_claims = Column(Integer, nullable=False, default=0)
     quiz_correct = Column(Integer, nullable=False, default=0)
@@ -191,7 +193,7 @@ class GamePlayerStats(Base):
 class GameAchievementUnlock(Base):
     __tablename__ = "game_achievement_unlocks"
     id = Column(Integer, primary_key=True, index=True)
-    telegram_id = Column(Integer, nullable=False, index=True)
+    telegram_id = Column(BigInteger, nullable=False, index=True)
     achievement_id = Column(String(64), nullable=False, index=True)
     reward = Column(Integer, nullable=False, default=0)
     unlocked_at = Column(DateTime, nullable=False, default=func.now())
@@ -315,9 +317,27 @@ app.add_middleware(
 
 @app.on_event("startup")
 def on_startup() -> None:
-    """Create SQL tables on startup for tracks, user_favorites,
-    playlists, playlist_tracks."""
+    """Create tables and widen Telegram identifiers to PostgreSQL BIGINT."""
     Base.metadata.create_all(bind=engine)
+    if engine.dialect.name == "postgresql":
+        telegram_id_columns = [
+            ("user_favorites", "telegram_id"),
+            ("playlists", "telegram_id"),
+            ("analytics_events", "telegram_id"),
+            ("analytics_sessions", "telegram_id"),
+            ("game_players", "telegram_id"),
+            ("game_challenges", "telegram_id"),
+            ("game_admin_audit", "admin_telegram_id"),
+            ("game_admin_audit", "target_telegram_id"),
+            ("game_player_stats", "telegram_id"),
+            ("game_achievement_unlocks", "telegram_id"),
+        ]
+        with engine.begin() as connection:
+            for table, column in telegram_id_columns:
+                connection.execute(text(
+                    f"ALTER TABLE \"{table}\" ALTER COLUMN \"{column}\" "
+                    f"TYPE BIGINT USING \"{column}\"::BIGINT"
+                ))
 
 
 # ---------------------------------------------------------------------------
