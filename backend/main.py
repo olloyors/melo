@@ -1011,9 +1011,18 @@ def admin_games_overview(admin: dict = Depends(require_admin), db: Session = Dep
     total_players = db.query(GamePlayer).count()
     coins_total = db.query(func.coalesce(func.sum(GamePlayer.coins), 0)).scalar() or 0
     players = db.query(GamePlayer).order_by(GamePlayer.score.desc(), GamePlayer.coins.desc()).limit(100).all()
+    unlock_rows = db.query(GameAchievementUnlock).all()
+    unlock_counts = {}
+    for row in unlock_rows:
+        unlock_counts[row.achievement_id] = unlock_counts.get(row.achievement_id, 0) + 1
     return {
         "players_total": total_players,
         "coins_total": int(coins_total),
+        "achievements_unlocked_total": len(unlock_rows),
+        "achievement_breakdown": [
+            {"id": item["id"], "title": item["title"], "unlocks": unlock_counts.get(item["id"], 0)}
+            for item in GAME_ACHIEVEMENTS
+        ],
         "players": [
             {"telegram_id": p.telegram_id, "coins": p.coins, "score": p.score, "created_at": p.created_at.isoformat() if p.created_at else None}
             for p in players
