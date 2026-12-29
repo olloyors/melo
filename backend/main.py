@@ -13,6 +13,9 @@ import hmac
 import json
 import os
 import time
+import random
+import uuid
+from datetime import datetime, timedelta
 import urllib.parse
 import urllib.request
 from typing import Optional
@@ -135,6 +138,63 @@ class AnalyticsSession(Base):
     session_id = Column(String(64), nullable=False, unique=True, index=True)
     first_seen = Column(DateTime, nullable=False, default=func.now())
     last_seen = Column(DateTime, nullable=False, default=func.now(), index=True)
+
+
+class GamePlayer(Base):
+    __tablename__ = "game_players"
+    id = Column(Integer, primary_key=True, index=True)
+    telegram_id = Column(Integer, nullable=False, unique=True, index=True)
+    coins = Column(Integer, nullable=False, default=0)
+    score = Column(Integer, nullable=False, default=0)
+    daily_claimed_at = Column(DateTime, nullable=True)
+    wheel_claimed_at = Column(DateTime, nullable=True)
+    click_window_at = Column(DateTime, nullable=True)
+    click_count = Column(Integer, nullable=False, default=0)
+    quiz_question_id = Column(String(32), nullable=True)
+    quiz_expires_at = Column(DateTime, nullable=True)
+    quiz_answered_at = Column(DateTime, nullable=True)
+    reaction_last_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=func.now())
+    updated_at = Column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
+
+
+class GameChallenge(Base):
+    __tablename__ = "game_challenges"
+    id = Column(String(36), primary_key=True)
+    telegram_id = Column(Integer, nullable=False, index=True)
+    started_at = Column(DateTime, nullable=False, default=func.now())
+    finished_at = Column(DateTime, nullable=True)
+    reward = Column(Integer, nullable=False, default=0)
+
+
+class GameAdminAudit(Base):
+    __tablename__ = "game_admin_audit"
+    id = Column(Integer, primary_key=True, index=True)
+    admin_telegram_id = Column(Integer, nullable=False, index=True)
+    target_telegram_id = Column(Integer, nullable=False, index=True)
+    delta = Column(Integer, nullable=False)
+    reason = Column(String(240), nullable=False)
+    created_at = Column(DateTime, nullable=False, default=func.now())
+
+
+class GamePlayerStats(Base):
+    __tablename__ = "game_player_stats"
+    id = Column(Integer, primary_key=True, index=True)
+    telegram_id = Column(Integer, nullable=False, unique=True, index=True)
+    clicks_total = Column(Integer, nullable=False, default=0)
+    daily_claims = Column(Integer, nullable=False, default=0)
+    quiz_correct = Column(Integer, nullable=False, default=0)
+    reaction_best_ms = Column(Integer, nullable=True)
+    updated_at = Column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
+
+
+class GameAchievementUnlock(Base):
+    __tablename__ = "game_achievement_unlocks"
+    id = Column(Integer, primary_key=True, index=True)
+    telegram_id = Column(Integer, nullable=False, index=True)
+    achievement_id = Column(String(64), nullable=False, index=True)
+    reward = Column(Integer, nullable=False, default=0)
+    unlocked_at = Column(DateTime, nullable=False, default=func.now())
 
 
 # ---------------------------------------------------------------------------
@@ -267,8 +327,16 @@ def on_startup() -> None:
 
 @app.get("/", include_in_schema=False)
 def app_entrypoint():
-    """Open the Yashirin admin panel from the bot's existing Mini App URL."""
-    return RedirectResponse(url="/admin", status_code=307)
+    """Open the public Yashirin Games experience from the bot's Mini App URL."""
+    return RedirectResponse(url="/games", status_code=307)
+
+
+@app.get("/games", include_in_schema=False)
+def games_entrypoint():
+    games_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "games.html")
+    if not os.path.isfile(games_path):
+        raise HTTPException(status_code=404, detail="Games app asset not found")
+    return FileResponse(games_path, media_type="text/html")
 
 
 @app.get("/health")
@@ -679,6 +747,322 @@ def deactivate_track(
     track.active = False
     db.commit()
     return {"ok": True}
+
+
+
+# ---------------------------------------------------------------------------
+# Yashirin Games: player economy and mini-game API
+# All rewards are calculated server-side; clients never submit coin amounts.
+# ---------------------------------------------------------------------------
+
+GAME_QUIZ_QUESTIONS = [
+    {"id": "q1", "question": "Как называется столица Узбекистана?", "options": ["Самарканд", "Ташкент", "Бухара"], "answer": 1},
+    {"id": "q2", "question": "Сколько будет 7 × 8?", "options": ["54", "56", "64"], "answer": 1},
+    {"id": "q3", "question": "Какая планета известна как Красная планета?", "options": ["Марс", "Венера", "Юпитер"], "answer": 0},
+    {"id": "q4", "question": "Сколько сторон у шестиугольника?", "options": ["5", "6", "8"], "answer": 1},
+    {"id": "q5", "question": "Какой океан самый большой?", "options": ["Атлантический", "Индийский", "Тихий"], "answer": 2},
+]
+
+
+def get_or_create_game_player(db: Session, telegram_id: int) -> GamePlayer:
+    player = db.query(GamePlayer).filter(GamePlayer.telegram_id == telegram_id).first()
+    if player is None:
+        player = GamePlayer(telegram_id=telegram_id, coins=0, score=0, click_count=0)
+        db.add(player)
+        db.commit()
+        db.refresh(player)
+    return player
+
+
+GAME_ACHIEVEMENTS = [
+    {"id": "first_click", "title": "Первый шаг", "description": "Сделай первый клик", "target": 1, "metric": "clicks_total", "reward": 10},
+    {"id": "clicks_100", "title": "Разогрев", "description": "Сделай 100 кликов", "target": 100, "metric": "clicks_total", "reward": 50},
+    {"id": "clicks_1000", "title": "Мастер кликов", "description": "Сделай 1 000 кликов", "target": 1000, "metric": "clicks_total", "reward": 250},
+    {"id": "coins_1000", "title": "Первая тысяча", "description": "Накопи 1 000 монет", "target": 1000, "metric": "coins", "reward": 100},
+    {"id": "coins_10000", "title": "Игровой магнат", "description": "Накопи 10 000 монет", "target": 10000, "metric": "coins", "reward": 500},
+    {"id": "daily_7", "title": "Верность игре", "description": "Забери 7 ежедневных бонусов", "target": 7, "metric": "daily_claims", "reward": 150},
+    {"id": "quiz_10", "title": "Знаток", "description": "Ответь правильно на 10 вопросов", "target": 10, "metric": "quiz_correct", "reward": 100},
+    {"id": "quiz_50", "title": "Гений викторины", "description": "Ответь правильно на 50 вопросов", "target": 50, "metric": "quiz_correct", "reward": 400},
+    {"id": "reaction_350", "title": "Молниеносный", "description": "Покажи реакцию быстрее 350 мс", "target": 350, "metric": "reaction_best_ms", "reward": 200},
+]
+
+
+def get_or_create_game_stats(db: Session, telegram_id: int) -> GamePlayerStats:
+    stats = db.query(GamePlayerStats).filter(GamePlayerStats.telegram_id == telegram_id).first()
+    if stats is None:
+        stats = GamePlayerStats(telegram_id=telegram_id)
+        db.add(stats)
+        db.flush()
+    return stats
+
+
+def evaluate_game_achievements(db: Session, player: GamePlayer, stats: GamePlayerStats) -> list:
+    existing = {x.achievement_id for x in db.query(GameAchievementUnlock).filter(
+        GameAchievementUnlock.telegram_id == player.telegram_id
+    ).all()}
+    values = {
+        "clicks_total": stats.clicks_total,
+        "daily_claims": stats.daily_claims,
+        "quiz_correct": stats.quiz_correct,
+        "reaction_best_ms": stats.reaction_best_ms or 999999,
+        "coins": player.coins,
+    }
+    unlocked = []
+    for item in GAME_ACHIEVEMENTS:
+        if item["id"] in existing:
+            continue
+        value = values[item["metric"]]
+        reached = value < item["target"] if item["metric"] == "reaction_best_ms" else value >= item["target"]
+        if reached:
+            db.add(GameAchievementUnlock(
+                telegram_id=player.telegram_id,
+                achievement_id=item["id"],
+                reward=item["reward"],
+            ))
+            player.coins += item["reward"]
+            player.score += item["reward"]
+            unlocked.append({"id": item["id"], "title": item["title"], "reward": item["reward"]})
+    return unlocked
+
+
+@app.get("/api/games/achievements")
+def games_achievements(user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    player = get_or_create_game_player(db, int(user["id"]))
+    stats = get_or_create_game_stats(db, int(user["id"]))
+    unlocked_rows = db.query(GameAchievementUnlock).filter(
+        GameAchievementUnlock.telegram_id == int(user["id"])
+    ).all()
+    unlocked = {x.achievement_id: x for x in unlocked_rows}
+    values = {
+        "clicks_total": stats.clicks_total, "daily_claims": stats.daily_claims,
+        "quiz_correct": stats.quiz_correct, "reaction_best_ms": stats.reaction_best_ms,
+        "coins": player.coins,
+    }
+    result = []
+    for item in GAME_ACHIEVEMENTS:
+        value = values[item["metric"]]
+        progress = (1 if value is not None and value < item["target"] else 0) if item["metric"] == "reaction_best_ms" else min(item["target"], int(value or 0))
+        result.append({
+            **item, "progress": progress, "unlocked": item["id"] in unlocked,
+            "unlocked_at": unlocked[item["id"]].unlocked_at.isoformat() if item["id"] in unlocked else None,
+        })
+    return {"achievements": result, "unlocked_total": len(unlocked), "total": len(GAME_ACHIEVEMENTS)}
+
+
+@app.get("/api/games/me")
+def games_me(user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    player = get_or_create_game_player(db, int(user["id"]))
+    now = datetime.utcnow()
+    return {
+        "telegram_id": player.telegram_id,
+        "coins": player.coins,
+        "score": player.score,
+        "daily_available": not player.daily_claimed_at or (now - player.daily_claimed_at) >= timedelta(hours=24),
+        "wheel_available": not player.wheel_claimed_at or (now - player.wheel_claimed_at) >= timedelta(hours=24),
+    }
+
+
+@app.post("/api/games/click")
+def games_click(user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    now = datetime.utcnow()
+    player = get_or_create_game_player(db, int(user["id"]))
+    if not player.click_window_at or (now - player.click_window_at).total_seconds() >= 60:
+        player.click_window_at = now
+        player.click_count = 0
+    if player.click_count >= 30:
+        raise HTTPException(status_code=429, detail="Лимит кликов: попробуйте через минуту")
+    player.click_count += 1
+    player.coins += 1
+    player.score += 1
+    stats = get_or_create_game_stats(db, int(user["id"]))
+    stats.clicks_total += 1
+    unlocked = evaluate_game_achievements(db, player, stats)
+    db.commit()
+    return {"coins": player.coins, "score": player.score, "earned": 1, "unlocked": unlocked}
+
+
+@app.post("/api/games/daily")
+def games_daily(user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    now = datetime.utcnow()
+    player = get_or_create_game_player(db, int(user["id"]))
+    if player.daily_claimed_at and (now - player.daily_claimed_at) < timedelta(hours=24):
+        raise HTTPException(status_code=409, detail="Ежедневный бонус уже получен")
+    player.daily_claimed_at = now
+    player.coins += 25
+    stats = get_or_create_game_stats(db, int(user["id"]))
+    stats.daily_claims += 1
+    unlocked = evaluate_game_achievements(db, player, stats)
+    db.commit()
+    return {"coins": player.coins, "earned": 25, "unlocked": unlocked}
+
+
+@app.post("/api/games/wheel")
+def games_wheel(user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    now = datetime.utcnow()
+    player = get_or_create_game_player(db, int(user["id"]))
+    if player.wheel_claimed_at and (now - player.wheel_claimed_at) < timedelta(hours=24):
+        raise HTTPException(status_code=409, detail="Колесо удачи доступно раз в 24 часа")
+    reward = random.choices([5, 10, 15, 25, 50], weights=[35, 30, 20, 12, 3], k=1)[0]
+    player.wheel_claimed_at = now
+    player.coins += reward
+    player.score += reward
+    stats = get_or_create_game_stats(db, int(user["id"]))
+    unlocked = evaluate_game_achievements(db, player, stats)
+    db.commit()
+    return {"coins": player.coins, "earned": reward, "unlocked": unlocked}
+
+
+@app.get("/api/games/quiz/question")
+def games_quiz_question(user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    player = get_or_create_game_player(db, int(user["id"]))
+    now = datetime.utcnow()
+    if player.quiz_answered_at and (now - player.quiz_answered_at) < timedelta(seconds=30):
+        raise HTTPException(status_code=429, detail="Следующий вопрос будет доступен через 30 секунд")
+    question = random.choice(GAME_QUIZ_QUESTIONS)
+    player.quiz_question_id = question["id"]
+    player.quiz_expires_at = datetime.utcnow() + timedelta(minutes=5)
+    db.commit()
+    return {"id": question["id"], "question": question["question"], "options": question["options"]}
+
+
+@app.post("/api/games/quiz/answer")
+def games_quiz_answer(body: dict, user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    player = get_or_create_game_player(db, int(user["id"]))
+    question_id = str(body.get("question_id", ""))[:32]
+    if not player.quiz_question_id or player.quiz_question_id != question_id:
+        raise HTTPException(status_code=409, detail="Сначала получите новый вопрос")
+    if not player.quiz_expires_at or player.quiz_expires_at < datetime.utcnow():
+        player.quiz_question_id = None
+        player.quiz_expires_at = None
+        db.commit()
+        raise HTTPException(status_code=410, detail="Время ответа истекло")
+    question = next((q for q in GAME_QUIZ_QUESTIONS if q["id"] == question_id), None)
+    if question is None:
+        raise HTTPException(status_code=404, detail="Вопрос не найден")
+    try:
+        answer = int(body.get("answer", -1))
+    except (TypeError, ValueError):
+        answer = -1
+    correct = answer == question["answer"]
+    earned = 10 if correct else 0
+    player.quiz_question_id = None
+    player.quiz_expires_at = None
+    player.quiz_answered_at = datetime.utcnow()
+    player.coins += earned
+    player.score += earned
+    stats = get_or_create_game_stats(db, int(user["id"]))
+    if correct:
+        stats.quiz_correct += 1
+    unlocked = evaluate_game_achievements(db, player, stats)
+    db.commit()
+    return {"correct": correct, "earned": earned, "coins": player.coins, "unlocked": unlocked}
+
+
+@app.post("/api/games/reaction/start")
+def games_reaction_start(user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    now = datetime.utcnow()
+    player = get_or_create_game_player(db, int(user["id"]))
+    if player.reaction_last_at and (now - player.reaction_last_at) < timedelta(seconds=5):
+        raise HTTPException(status_code=429, detail="Подождите 5 секунд перед следующим раундом")
+    player.reaction_last_at = now
+    challenge = GameChallenge(id=str(uuid.uuid4()), telegram_id=int(user["id"]), started_at=now)
+    db.add(challenge)
+    db.commit()
+    return {"challenge_id": challenge.id}
+
+
+@app.post("/api/games/reaction/finish")
+def games_reaction_finish(body: dict, user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    challenge_id = str(body.get("challenge_id", ""))[:36]
+    challenge = db.query(GameChallenge).filter(
+        GameChallenge.id == challenge_id,
+        GameChallenge.telegram_id == int(user["id"]),
+    ).first()
+    if challenge is None or challenge.finished_at is not None:
+        raise HTTPException(status_code=409, detail="Раунд уже завершён или не найден")
+    elapsed_ms = int((datetime.utcnow() - challenge.started_at).total_seconds() * 1000)
+    if elapsed_ms < 150 or elapsed_ms > 15000:
+        raise HTTPException(status_code=422, detail="Раунд завершён вне допустимого времени")
+    reward = 25 if elapsed_ms < 350 else 15 if elapsed_ms < 600 else 10 if elapsed_ms < 900 else 5 if elapsed_ms < 1500 else 1
+    challenge.finished_at = datetime.utcnow()
+    challenge.reward = reward
+    player = get_or_create_game_player(db, int(user["id"]))
+    player.coins += reward
+    player.score += reward
+    stats = get_or_create_game_stats(db, int(user["id"]))
+    stats.reaction_best_ms = min(stats.reaction_best_ms or elapsed_ms, elapsed_ms)
+    unlocked = evaluate_game_achievements(db, player, stats)
+    db.commit()
+    return {"elapsed_ms": elapsed_ms, "earned": reward, "coins": player.coins, "unlocked": unlocked}
+
+
+@app.get("/api/games/leaderboard")
+def games_leaderboard(limit: int = 20, user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    limit = max(1, min(limit, 50))
+    players = db.query(GamePlayer).order_by(GamePlayer.score.desc(), GamePlayer.coins.desc()).limit(limit).all()
+    return {"players": [
+        {"rank": index + 1, "player": f"Игрок #{index + 1}", "coins": p.coins, "score": p.score}
+        for index, p in enumerate(players)
+    ]}
+
+
+@app.get("/api/admin/games/overview")
+def admin_games_overview(admin: dict = Depends(require_admin), db: Session = Depends(get_db)):
+    total_players = db.query(GamePlayer).count()
+    coins_total = db.query(func.coalesce(func.sum(GamePlayer.coins), 0)).scalar() or 0
+    players = db.query(GamePlayer).order_by(GamePlayer.score.desc(), GamePlayer.coins.desc()).limit(100).all()
+    unlock_rows = db.query(GameAchievementUnlock).all()
+    unlock_counts = {}
+    for row in unlock_rows:
+        unlock_counts[row.achievement_id] = unlock_counts.get(row.achievement_id, 0) + 1
+    return {
+        "players_total": total_players,
+        "coins_total": int(coins_total),
+        "achievements_unlocked_total": len(unlock_rows),
+        "achievement_breakdown": [
+            {"id": item["id"], "title": item["title"], "unlocks": unlock_counts.get(item["id"], 0)}
+            for item in GAME_ACHIEVEMENTS
+        ],
+        "players": [
+            {"telegram_id": p.telegram_id, "coins": p.coins, "score": p.score, "created_at": p.created_at.isoformat() if p.created_at else None}
+            for p in players
+        ],
+    }
+
+
+@app.post("/api/admin/games/players/{telegram_id}/coins")
+def admin_adjust_game_coins(
+    telegram_id: int,
+    body: dict,
+    admin: dict = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    try:
+        delta = int(body.get("delta", 0))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="Некорректное изменение баланса")
+    reason = str(body.get("reason", "")).strip()[:240]
+    if delta == 0 or abs(delta) > 1000000 or not reason:
+        raise HTTPException(status_code=422, detail="Укажите ненулевое изменение до 1 000 000 и причину")
+    player = get_or_create_game_player(db, telegram_id)
+    if player.coins + delta < 0:
+        raise HTTPException(status_code=409, detail="Баланс не может быть отрицательным")
+    player.coins += delta
+    db.add(GameAdminAudit(admin_telegram_id=int(admin["id"]), target_telegram_id=telegram_id, delta=delta, reason=reason))
+    db.commit()
+    return {"ok": True, "telegram_id": telegram_id, "coins": player.coins}
+
+
+@app.get("/api/admin/games/audit")
+def admin_games_audit(limit: int = 50, admin: dict = Depends(require_admin), db: Session = Depends(get_db)):
+    limit = max(1, min(limit, 100))
+    rows = db.query(GameAdminAudit).order_by(GameAdminAudit.created_at.desc()).limit(limit).all()
+    return {"entries": [
+        {"admin_telegram_id": x.admin_telegram_id, "target_telegram_id": x.target_telegram_id, "delta": x.delta, "reason": x.reason, "created_at": x.created_at.isoformat()}
+        for x in rows
+    ]}
+
+
 
 
 # ---------------------------------------------------------------------------
