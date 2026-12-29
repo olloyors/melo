@@ -152,6 +152,8 @@ class GamePlayer(Base):
     click_count = Column(Integer, nullable=False, default=0)
     quiz_question_id = Column(String(32), nullable=True)
     quiz_expires_at = Column(DateTime, nullable=True)
+    quiz_answered_at = Column(DateTime, nullable=True)
+    reaction_last_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, nullable=False, default=func.now())
     updated_at = Column(DateTime, nullable=False, default=func.now(), onupdate=func.now())
 
@@ -810,6 +812,9 @@ def games_wheel(user: dict = Depends(get_current_user), db: Session = Depends(ge
 @app.get("/api/games/quiz/question")
 def games_quiz_question(user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
     player = get_or_create_game_player(db, int(user["id"]))
+    now = datetime.utcnow()
+    if player.quiz_answered_at and (now - player.quiz_answered_at) < timedelta(seconds=30):
+        raise HTTPException(status_code=429, detail="Следующий вопрос будет доступен через 30 секунд")
     question = random.choice(GAME_QUIZ_QUESTIONS)
     player.quiz_question_id = question["id"]
     player.quiz_expires_at = datetime.utcnow() + timedelta(minutes=5)
@@ -839,6 +844,7 @@ def games_quiz_answer(body: dict, user: dict = Depends(get_current_user), db: Se
     earned = 10 if correct else 0
     player.quiz_question_id = None
     player.quiz_expires_at = None
+    player.quiz_answered_at = datetime.utcnow()
     player.coins += earned
     player.score += earned
     db.commit()
@@ -847,7 +853,12 @@ def games_quiz_answer(body: dict, user: dict = Depends(get_current_user), db: Se
 
 @app.post("/api/games/reaction/start")
 def games_reaction_start(user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
-    challenge = GameChallenge(id=str(uuid.uuid4()), telegram_id=int(user["id"]), started_at=datetime.utcnow())
+    now = datetime.utcnow()
+    player = get_or_create_game_player(db, int(user["id"]))
+    if player.reaction_last_at and (now - player.reaction_last_at) < timedelta(seconds=5):
+        raise HTTPException(status_code=429, detail="Подождите 5 секунд перед следующим раундом")
+    player.reaction_last_at = now
+    challenge = GameChallenge(id=str(uuid.uuid4()), telegram_id=int(user["id"]), started_at=now)
     db.add(challenge)
     db.commit()
     return {"challenge_id": challenge.id}
