@@ -353,7 +353,7 @@ def app_entrypoint():
 
 @app.get("/games", include_in_schema=False)
 def games_entrypoint():
-    games_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "games.html")
+    games_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "onlyup.html")
     if not os.path.isfile(games_path):
         raise HTTPException(status_code=404, detail="Games app asset not found")
     return FileResponse(games_path, media_type="text/html")
