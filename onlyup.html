@@ -25,7 +25,7 @@ for(let i=0;i<150;i++){const a=i/150*Math.PI*2,r=105+Math.random()*65,h=8+Math.r
 const cloudMat=new THREE.MeshStandardMaterial({color:0xf1f7fc,roughness:1,transparent:true,opacity:.78});const clouds=[];
 for(let i=0;i<34;i++){const g=new THREE.Group();const cx=(Math.random()-.5)*170,cy=16+Math.random()*95,cz=(Math.random()-.5)*150;for(let j=0;j<5;j++){const puff=new THREE.Mesh(new THREE.SphereGeometry(2.5+Math.random()*3,12,8),cloudMat);puff.position.set((Math.random()-.5)*8,(Math.random()-.5)*2,(Math.random()-.5)*7);puff.scale.y=.48;g.add(puff)}g.position.set(cx,cy,cz);scene.add(g);clouds.push(g)}
 const mat=(c,r=.8)=>new THREE.MeshStandardMaterial({color:c,roughness:r});const mats=[mat(0x33465f),mat(0x566d87),mat(0x8c9fb4),mat(0x29374d)];const neon=mat(0x39d9ff,.4);
-const world=new RAPIER.World({x:0,y:-22,z:0});world.timestep=1/60;world.integrationParameters.numSolverIterations=8;world.integrationParameters.numAdditionalFrictionIterations=4;
+const world=new RAPIER.World({x:0,y:-20,z:0});world.timestep=1/60;world.integrationParameters.numSolverIterations=8;world.integrationParameters.numAdditionalFrictionIterations=4;
 const floor=new THREE.Mesh(new THREE.BoxGeometry(200,2,200),mat(0x25394d));floor.position.y=-2;scene.add(floor);
 const floorBody=world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0,-2,0));world.createCollider(RAPIER.ColliderDesc.cuboid(100,1,100).setFriction(1),floorBody);
 for(let i=0;i<80;i++){let x=(Math.random()-.5)*170,z=(Math.random()-.5)*170,h=4+Math.random()*22;let b=new THREE.Mesh(new THREE.BoxGeometry(4+Math.random()*9,h,4+Math.random()*9),mats[i%4]);b.position.set(x,h/2-1,z);scene.add(b)}
@@ -47,10 +47,11 @@ scene.add(player);
 const rbDesc=RAPIER.RigidBodyDesc.dynamic().setTranslation(0,.35,0).setLinearDamping(.35).setAngularDamping(1).lockRotations().setCcdEnabled(true);
 const playerBody=world.createRigidBody(rbDesc);
 world.createCollider(RAPIER.ColliderDesc.capsule(.62,.42).setTranslation(0,1.0,0).setMass(1).setFriction(.9).setRestitution(0),playerBody);
-const keys={};let joy={x:0,y:0},yaw=0,pitch=.3,highest=0,checkpoint=0,active=false,dead=false,camTouch=null,grounded=false,wasGrounded=false,lastJump=0;
+const keys={};let joy={x:0,y:0},yaw=0,pitch=.3,highest=0,checkpoint=0,active=false,dead=false,camTouch=null,grounded=false,wasGrounded=false,lastJump=0,jumpQueuedUntil=0;
 function spawn(){playerBody.setTranslation({x:0,y:.35,z:0},true);playerBody.setLinvel({x:0,y:0,z:0},true);playerBody.setAngvel({x:0,y:0,z:0},true);player.position.set(0,.35,0);highest=0;checkpoint=0;dead=false;document.getElementById('fallen').classList.add('hidden')}
 function die(){if(dead)return;dead=true;document.getElementById('fallHeight').textContent=Math.floor(highest);document.getElementById('fallen').classList.remove('hidden')}
-function jump(){if(grounded&&!dead){const v=playerBody.linvel();playerBody.setLinvel({x:v.x,y:9.2,z:v.z},true);grounded=false;lastJump=performance.now()}}
+function jump(){if(!dead)jumpQueuedUntil=performance.now()+260;}
+function performJump(){const v=playerBody.linvel();playerBody.setLinvel({x:v.x,y:13.2,z:v.z},true);grounded=false;lastJump=performance.now();jumpQueuedUntil=0;}
 document.getElementById('play').onclick=()=>{active=true;document.getElementById('intro').classList.add('hidden');spawn()};document.getElementById('again').onclick=spawn;document.getElementById('reset').onclick=spawn;document.getElementById('jump').onpointerdown=e=>{e.preventDefault();jump()};
 addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space'){e.preventDefault();jump()}});addEventListener('keyup',e=>keys[e.code]=false);
 const stick=document.getElementById('stick'),knob=document.getElementById('knob');let stickId=null;stick.onpointerdown=e=>{stickId=e.pointerId;stick.setPointerCapture(stickId);moveStick(e)};stick.onpointermove=e=>{if(e.pointerId===stickId)moveStick(e)};function moveStick(e){let r=stick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),len=Math.hypot(dx,dy),k=Math.min(1,54/(len||1));joy.x=dx*k/54;joy.y=dy*k/54;knob.style.transform='translate('+joy.x*38+'px,'+joy.y*38+'px)'}function endStick(){stickId=null;joy={x:0,y:0};knob.style.transform=''}stick.onpointerup=endStick;stick.onpointercancel=endStick;
@@ -60,7 +61,7 @@ function update(dt){if(!active||dead)return;
 const forward=(keys.KeyW||keys.ArrowUp?-1:0)+(keys.KeyS||keys.ArrowDown?1:0)+joy.y;
 const side=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+joy.x;
 let input=new THREE.Vector3(side,0,forward);if(input.length()>1)input.normalize();input.applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
-const vel=playerBody.linvel(),air=grounded?1:.32,accel=grounded?34:10,maxSpeed=7.2;
+const vel=playerBody.linvel(),air=grounded?1:.62,accel=grounded?38:17,maxSpeed=8.6;
 const desiredX=input.x*maxSpeed,desiredZ=input.z*maxSpeed;
 const blend=Math.min(1,accel*air*dt);
 playerBody.setLinvel({x:vel.x+(desiredX-vel.x)*blend,y:vel.y,z:vel.z+(desiredZ-vel.z)*blend},true);
@@ -70,8 +71,11 @@ accumulator+=dt;while(accumulator>=fixedDt){world.step();accumulator-=fixedDt}
 const pos=playerBody.translation(),v=playerBody.linvel();player.position.set(pos.x,pos.y,pos.z);
 grounded=false;
 const ray= new RAPIER.Ray({x:pos.x,y:pos.y+.05,z:pos.z},{x:0,y:-1,z:0});
-const hit=world.castRay(ray,1.15,true,undefined,undefined,undefined,playerBody);
-if(hit&&v.y<=.5)grounded=true;
+const hit=world.castRay(ray,1.35,true,undefined,undefined,undefined,playerBody);
+if(hit&&v.y<=1.0)grounded=true;
+// Forgiving jump input: short coyote window and buffered button presses
+if(!grounded&&performance.now()-lastJump<120)grounded=true;
+if(grounded&&jumpQueuedUntil>performance.now())performJump();
 const h=Math.max(0,pos.y);highest=Math.max(highest,h);document.getElementById('height').textContent=Math.floor(h);document.getElementById('bar').style.width=Math.min(100,h/60*100)+'%';
 if(h>18){document.getElementById('zone').textContent=h>40?'ABOVE THE CLOUDS':'THE CONSTRUCTION';document.getElementById('sub').textContent='ВЫШЕ КАЖДЫЙ ШАГ'}
 if(pos.y< -8)die();
