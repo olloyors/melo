@@ -1001,7 +1001,7 @@ def games_leaderboard(limit: int = 20, user: dict = Depends(get_current_user), d
     limit = max(1, min(limit, 50))
     players = db.query(GamePlayer).order_by(GamePlayer.score.desc(), GamePlayer.coins.desc()).limit(limit).all()
     return {"players": [
-        {"rank": index + 1, "telegram_id": p.telegram_id, "coins": p.coins, "score": p.score}
+        {"rank": index + 1, "player": f"Игрок #{index + 1}", "coins": p.coins, "score": p.score}
         for index, p in enumerate(players)
     ]}
 
